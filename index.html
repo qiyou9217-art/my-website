@@ -6321,5 +6321,417 @@ window.wxFav=(r,back)=>{
 </script>
 
 
+<!-- ===== 补丁三十二：智能遥控 App · 应用上锁与权限管控（Celyra）修订版 ===== -->
+<style>
+/* ===== 页面骨架 ===== */
+.cl{flex:1;min-height:0;display:flex;flex-direction:column;background:#f2f2f7;color:#1c1c1e;position:relative}
+.cl button{background:none;border:0;padding:0;font:inherit;color:inherit;cursor:pointer}
+.cl-hd{display:grid;grid-template-columns:70px 1fr 70px;align-items:center;padding:8px 14px;flex:none}
+.cl-rt{height:34px;font-size:15px;font-weight:600;text-align:left}
+.cl-sg{display:flex;justify-self:center;background:rgba(118,118,128,.14);border-radius:12px;padding:2px}
+.cl-sg button{height:30px;padding:0 10px;border-radius:10px;font-size:12.5px;font-weight:600;color:#6c6c70;white-space:nowrap;transition:background .2s,color .2s}
+.cl-sg button.on{background:#fff;color:#000;box-shadow:0 1px 4px rgba(0,0,0,.12)}
+.cl-bd{flex:1;min-height:0;overflow-y:auto;padding:6px 14px calc(env(safe-area-inset-bottom) + 120px)}
+
+/* ===== 权限卡片 + iOS 开关 ===== */
+.cl-cd{background:#fff;border-radius:20px;box-shadow:0 2px 10px rgba(0,0,0,.04)}
+.cl-pm{display:flex;align-items:center;justify-content:space-between;padding:14px 16px;margin-top:6px}
+.cl-pl{text-align:left;flex:1;min-width:0}
+.cl-pl b{display:block;font-size:16px;font-weight:700}
+.cl-pl small{display:block;margin-top:3px;font-size:12px;color:#8e8e93;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cl-sw{position:relative;width:51px;height:31px;flex:none;margin-left:12px}
+.cl-sw input{position:absolute;inset:0;width:100%;height:100%;opacity:0;margin:0;padding:0;z-index:1;cursor:pointer}
+.cl-sw i{position:absolute;inset:0;border-radius:16px;background:#e5e5ea;transition:background .25s}
+.cl-sw i::after{content:"";position:absolute;top:2px;left:2px;width:27px;height:27px;border-radius:50%;background:#fff;box-shadow:0 2px 5px rgba(0,0,0,.25);transition:transform .25s}
+.cl-sw input:checked+i{background:#34c759}
+.cl-sw input:checked+i::after{transform:translateX(20px)}
+.cl-ht{margin:10px 6px 0;font-size:12px;color:#8e8e93;line-height:1.6}
+.cl-sec{margin:18px 8px 8px;font-size:13px;color:#8e8e93}
+
+/* ===== 应用列表 ===== */
+.cl-ls{overflow:hidden}
+.cl-r{display:flex;align-items:center;gap:12px;padding:11px 14px;cursor:pointer;position:relative}
+.cl-r+.cl-r::before{content:"";position:absolute;left:72px;right:0;top:0;height:.5px;background:rgba(60,60,67,.18)}
+.cl-r:active{background:#f2f2f7}
+.cl-ic{width:46px;height:46px;border-radius:13px;background:#fff center/cover;box-shadow:0 1px 6px rgba(0,0,0,.1);display:grid;place-items:center;flex:none;font-style:normal}
+.cl-ic svg{width:24px;height:24px;fill:none;stroke:#222;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.cl-ic b{font-size:18px;font-weight:700;color:#222}
+.cl-nm{flex:1;min-width:0;font-size:16px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cl-nm small{display:block;font-size:11.5px;font-weight:400;color:#ff3b30;margin-top:2px}
+.cl-ck{width:24px;height:24px;border-radius:50%;border:1.8px solid #c7c7cc;display:grid;place-items:center;flex:none;transition:all .15s}
+.cl-ck svg{width:14px;height:14px;fill:none;stroke:#fff;stroke-width:3;stroke-linecap:round;stroke-linejoin:round;opacity:0}
+.cl-ck.on{background:#000;border-color:#000}
+.cl-ck.on svg{opacity:1}
+.cl-ad .cl-nm{color:#8e8e93}
+.cl-plus{font-size:26px;font-weight:300;color:#8e8e93}
+
+/* ===== 真实手机：配对 / 已连接 ===== */
+.cl-cn{padding:22px 18px 18px;text-align:center;margin-top:6px}
+.cl-cn h3{font-size:17px}
+.cl-cn p{font-size:13px;color:#8e8e93;line-height:1.7;margin-top:6px}
+.cl-cn .cl-nt{font-size:11.5px;color:#b4b4ba;margin-top:12px}
+.cl-c0{font-size:30px;font-weight:700;letter-spacing:8px;margin:14px 0 2px;font-variant-numeric:tabular-nums}
+.cl-bb{display:block;width:100%;height:44px;border-radius:22px;background:#000;color:#fff!important;font-weight:600;font-size:15px;margin-top:14px}
+.cl-bb:disabled{opacity:.55}
+.cl-lv{display:flex;align-items:center;gap:8px;padding:13px 16px;margin-top:6px}
+.cl-lv i{width:9px;height:9px;border-radius:50%;background:#34c759;flex:none}
+.cl-lv span{flex:1;font-size:15px;font-weight:600}
+.cl-lv button{font-size:13px;color:#ff3b30}
+
+/* ===== 底部悬浮胶囊导航（横向排列） ===== */
+.cl-bar{position:absolute;left:50%;bottom:calc(env(safe-area-inset-bottom) + 28px);transform:translateX(-50%);width:max-content;max-width:92vw;display:flex;flex-direction:row;flex-wrap:nowrap;gap:4px;padding:5px;border-radius:30px;background:rgba(255,255,255,.78);backdrop-filter:blur(24px) saturate(180%);-webkit-backdrop-filter:blur(24px) saturate(180%);box-shadow:0 8px 28px rgba(0,0,0,.12),0 0 0 .5px rgba(0,0,0,.05);z-index:5}
+.cl-bar button{display:flex;flex-direction:row;align-items:center;justify-content:center;gap:6px;height:44px;padding:0 22px;border-radius:24px;font-size:14px;font-weight:600;color:#8e8e93;white-space:nowrap;writing-mode:horizontal-tb}
+.cl-bar button span{white-space:nowrap;writing-mode:horizontal-tb}
+.cl-bar button.on{background:rgba(0,0,0,.07);color:#000}
+.cl-bar svg{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+
+/* ===== 上锁拦截弹窗 / 电量提醒弹窗 ===== */
+.cl-ov{position:fixed;inset:0;z-index:120;background:rgba(0,0,0,.32);display:flex;align-items:center;justify-content:center;animation:fade .2s}
+.cl-al{width:min(76vw,300px);background:rgba(255,255,255,.96);backdrop-filter:blur(30px);-webkit-backdrop-filter:blur(30px);border-radius:22px;padding:24px 20px 16px;text-align:center;box-shadow:0 18px 50px rgba(0,0,0,.25);animation:pop .22s;color:#111}
+.cl-i0{width:56px;height:56px;border-radius:50%;background:#f2f2f7;display:grid;place-items:center;margin:0 auto 12px}
+.cl-i0 svg{width:26px;height:26px;fill:none;stroke:#1c1c1e;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.cl-al b{display:block;font-size:17px;line-height:1.5}
+.cl-al small{display:block;margin-top:6px;font-size:13px;color:#8e8e93;line-height:1.6}
+.cl-bt{display:flex;gap:10px;margin-top:18px}
+.cl-bt button{flex:1;height:42px;border-radius:21px;background:#f2f2f7;border:0;font:inherit;font-size:14px;font-weight:600;color:#1c1c1e;cursor:pointer}
+.cl-bt button.cl-ok{background:#000;color:#fff}
+
+/* ===== 智能遥控 · 独立聊天界面 ===== */
+.cl-hd2{display:grid;grid-template-columns:56px 1fr 56px;align-items:center;padding:8px 14px;flex:none}
+.cl-hd2 b{text-align:center;font-size:17px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cl-bk{width:36px;height:36px;display:grid;place-items:center;border-radius:50%}
+.cl-bk svg{width:22px;height:22px;fill:none;stroke:#1c1c1e;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.cl-lkw{display:flex;justify-content:flex-end}
+.cl-lk{display:flex;align-items:center;gap:4px;height:26px;padding:0 10px;border-radius:13px;background:rgba(255,59,48,.12);color:#ff3b30!important;font-size:12.5px;font-weight:600}
+.cl-lk svg{width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.cl-ms{flex:1;min-height:0;overflow-y:auto;padding:8px 12px 14px;display:flex;flex-direction:column;gap:12px;-webkit-overflow-scrolling:touch}
+.cl-sy{align-self:center;max-width:86%;font-size:12px;line-height:1.5;color:#8e8e93;background:rgba(118,118,128,.12);padding:4px 12px;border-radius:12px;text-align:center}
+.cl-bw{display:flex;gap:8px;align-items:flex-end}
+.cl-bw.u{flex-direction:row-reverse}
+.cl-av{width:32px;height:32px;border-radius:50%;background:#ddd center/cover;flex:none}
+.cl-bv{max-width:70%;padding:10px 13px;border-radius:16px;font-size:15px;line-height:1.55;white-space:pre-wrap;word-break:break-word}
+.cl-bw.o .cl-bv{background:#fff;color:#111;box-shadow:0 1px 4px rgba(0,0,0,.05)}
+.cl-bw.u .cl-bv{background:#000;color:#fff}
+.cl-ib{display:flex;align-items:center;gap:8px;padding:8px 14px calc(env(safe-area-inset-bottom) + 26px);flex:none}
+.cl-ib input{flex:1;min-width:0;height:40px;margin:0;padding:0 16px;border:0;border-radius:20px;background:#fff;box-shadow:0 1px 6px rgba(0,0,0,.06);font-size:16px;color:#111;outline:none}
+.cl-ib button{width:40px;height:40px;border-radius:50%;background:#000;display:grid;place-items:center;flex:none}
+.cl-ib button svg{width:20px;height:20px;fill:none;stroke:#fff;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.cl-rq{height:30px;padding:0 14px;border-radius:15px;background:#000;color:#fff;border:0;font:inherit;font-size:13px;font-weight:600;flex:none;cursor:pointer}
+</style>
+
+<script>
+const __celRun=()=>{
+document.title='Celyra';
+
+/* ===== 数据与基础工具 ===== */
+const APPS=['wechat','imessage','music','diary','pp'];
+const REAL0=['微信','QQ','抖音','小红书','微博','淘宝','哔哩哔哩','相机','相册','浏览器'];
+const POOL=['微信','抖音','小红书','哔哩哔哩','微博','网易云音乐','淘宝','相册','备忘录','浏览器','地图','相机'];
+const p2=n=>String(n).padStart(2,'0');
+const rnd=(a,b)=>a+Math.random()*(b-a);
+const cel=()=>{
+ const c=S.cel=S.cel||{};
+ c.on=!!c.on;c.fid=c.fid||null;c.ok=c.ok||{};c.lock=c.lock||{};c.st=c.st||{};c.chat=c.chat||{};
+ const rl=c.real=c.real||{};
+ rl.paired=!!rl.paired;rl.code=rl.code||'';rl.apps=Array.isArray(rl.apps)?rl.apps:REAL0.slice();rl.ok=rl.ok||{};rl.lock=rl.lock||{};
+ return c};
+const nm=c=>c.remark||c.name;
+const uName=c=>c.myRemark||c.myName||S.me.name;
+const nOf=id=>N[id]||id;
+const fr=()=>{const c=cel();return (S.contacts||[]).find(x=>x.id===c.fid&&!x.fdel)||null};
+const act=()=>cel().on?fr():null;
+const lockedV=id=>{const c=cel();return !!(act()&&c.ok[id]&&c.lock[id])};
+const lockedR=a=>{const rl=cel().real;return !!(act()&&rl.paired&&rl.ok[a]&&rl.lock[a])};
+const clearLocks=()=>{const c=cel();c.lock={};c.real.lock={}};
+const lockedList=()=>{const rl=cel().real;return [
+ ...APPS.filter(lockedV).map(id=>({n:nOf(id),say:`「${nOf(id)}」`})),
+ ...rl.apps.filter(lockedR).map(a=>({n:'真机·'+a,say:`真实手机上的「${a}」`}))]};
+const myApp=()=>{const t=stack[stack.length-1],id=t&&t.dataset.cel;return id&&N[id]?N[id]:'桌面'};
+
+const CK='<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+const LK='<svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
+const RT='<svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>';
+const UP='<svg viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></svg>';
+const I_HOME='<svg viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/></svg>';
+const I_CHAT='<svg viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-11.5 7.2L4 20l1-4.5A8 8 0 1 1 21 12z"/></svg>';
+const icV=id=>`<i class="cl-ic" style="${S.icons[id]?`background-image:url('${S.icons[id]}')`:''}">${S.icons[id]?'':svg(P[id])}</i>`;
+const icR=a=>`<i class="cl-ic"><b>${esc([...a][0])}</b></i>`;
+const batSvg=(p,chg,w=24)=>{
+ const iw=Math.max(1.5,p/100*17.2),col=chg?'#34c759':p<=20?'#ff3b30':'currentColor';
+ return `<svg viewBox="0 0 26 12" width="${w}" height="${w/2.1667}" style="stroke:none"><rect x=".6" y=".6" width="20.8" height="10.8" rx="3.2" fill="none" stroke-width="1.2" opacity=".45" style="stroke:currentColor"/><rect x="2.4" y="2.4" width="${iw}" height="7.2" rx="1.6" fill="${col}"/><rect x="22.4" y="4" width="2" height="4" rx="1" fill="currentColor" opacity=".45"/>${chg?'<path d="M11.8 2.6 8.6 6.6h2.3l-.7 2.8 3.3-4.2h-2.3z" fill="#fff"/>':''}</svg>`};
+
+/* ===== 系统提示：写进智能遥控聊天记录 ===== */
+const chatOf=f=>cel().chat[f.id]=cel().chat[f.id]||[];
+const tip=(f,text,k)=>{
+ const H=chatOf(f);
+ H.push({r:'sys',c:text,k:k||'',ts:Date.now()});
+ if(H.length>300)H.splice(0,H.length-300);
+ save();window.dispatchEvent(new Event('cel-chat'));
+};
+
+/* ===== 好友选择面板 ===== */
+const choose=(r,done)=>{
+ const l=(S.contacts||[]).filter(c=>!c.fdel),c0=fr();
+ const o=document.createElement('div');o.className='pv-ov';
+ o.innerHTML=`<div class="pv-sh"><i class="pv-gr"></i><h3>选择好友</h3><div class="pv-ls">${l.length?l.map(c=>`<button class="pv-r${c0&&c.id===c0.id?' on':''}" data-id="${c.id}" style="background:none;border:0;font:inherit;color:inherit"><div class="pv-av" style="background-image:url('${c.avatar||DEF}')"></div><div><b>${esc(nm(c))}</b><small>${esc(c.sign||c.name)}</small></div>${CK}</button>`).join(''):'<p class="pv-em" style="margin:30px 0">微信里还没有好友</p>'}</div></div>`;
+ r.append(o);
+ o.onclick=e=>{if(e.target===o)o.remove()};
+ o.querySelectorAll('.pv-r').forEach(b=>b.onclick=()=>{
+  const c=cel();if(c.fid!==b.dataset.id){c.fid=b.dataset.id;clearLocks()}
+  save();o.remove();done&&done()});
+};
+
+/* ===== 拦截：打开被锁的应用时弹出限制界面 ===== */
+let goChat=0;
+const showLock=id=>{
+ const by=(cel().lock[id]||{}).by,f=(S.contacts||[]).find(x=>x.id===by)||fr();
+ const o=document.createElement('div');o.className='cl-ov';
+ o.innerHTML=`<div class="cl-al"><div class="cl-i0">${LK}</div><b>此应用已被 ${esc(f?nm(f):'TA')} 限制</b><small>「${esc(nOf(id))}」暂时无法打开，可以去聊天里请 TA 解锁</small><div class="cl-bt"><button data-x>知道了</button><button class="cl-ok" data-g>去聊天请求解锁</button></div></div>`;
+ document.body.append(o);
+ o.onclick=e=>{if(e.target===o)o.remove()};
+ o.querySelector('[data-x]').onclick=()=>o.remove();
+ o.querySelector('[data-g]').onclick=()=>{o.remove();goChat=1;window.openApp('ir')};
+};
+const oaP=window.openApp;
+window.openApp=function(id){
+ if(lockedV(id)){showLock(id);return}
+ const rv=oaP.apply(this,arguments);
+ const top=stack[stack.length-1];if(top)top.dataset.cel=id;
+ const f=act();if(f&&id!=='ir')tip(f,`你打开了「${nOf(id)}」`,'me');
+ return rv};
+
+/* ===== 对方手机状态：电量按时间模拟 ===== */
+const tick=s=>{
+ const now=Date.now(),m=(now-s.ts)/60000;
+ if(m<0.1)return;
+ s.ts=now;
+ if(m>360){s.bat=Math.round(rnd(30,90));s.chg=false;s.a20=0;s.a100=0;s.fa=0;return}
+ if(s.chg){
+  s.bat=Math.min(100,s.bat+m*1.2);
+  if(s.bat>=100){s.fa=s.fa||now;if(now-s.fa>600000){s.chg=false;s.fa=0}}
+ }else{
+  s.bat=Math.max(1,s.bat-m*.5);
+  if(s.bat<=8){s.chg=true;s.fa=0}
+ }
+ if(s.bat>30)s.a20=0;
+ if(s.bat<90)s.a100=0;
+ if(!s.chg&&s.bat<=20&&!s.a20){s.a20=1;s.p=20}
+ if(s.bat>=100&&!s.a100){s.a100=1;s.p=100}
+};
+const stOf=f=>{
+ const c=cel();
+ const s=c.st[f.id]=c.st[f.id]||{bat:Math.round(rnd(30,90)),chg:Math.random()<.2,ts:Date.now(),app:'',at:0,a20:0,a100:0,fa:0,p:0};
+ tick(s);return s};
+
+/* ===== 对方正在使用的软件：AI 随机生成，失败时本地随机 ===== */
+const busy={};
+const genApp=async f=>{
+ const s=stOf(f);
+ if(busy[f.id]||(s.app&&Date.now()-s.at<1500000))return;
+ busy[f.id]=1;
+ let a='';
+ try{
+  const d=new Date();
+  const Q=`（系统指令：请不要回复我，现在为你的手机状态生成内容。当前时间 ${p2(d.getHours())}:${p2(d.getMinutes())}。请依据你的人设和此刻时间，随机选出你此刻手机上正在使用的一个应用。输出只有一行：软件|应用名（6 个字以内，如 微信、抖音、小红书、哔哩哔哩、网易云音乐、备忘录、地图、相册、某款游戏）。不要解释，不要引号。）`;
+  const t=await window.ai(f,[{r:'me',c:Q}],'dy');
+  const m=String(t).match(/软件\s*[|｜]\s*([^\n|｜]+)/);
+  a=(m?m[1]:'').replace(/[「」"“”*`]/g,'').trim().slice(0,8);
+ }catch(e){}
+ const old=s.app;
+ s.app=a||POOL[Math.floor(Math.random()*POOL.length)];
+ s.at=Date.now();busy[f.id]=0;
+ if(s.app!==old)tip(f,`${nm(f)} 打开了「${s.app}」`,'app');else save();
+};
+
+/* ===== 电量弹框提醒：充满电 / 剩余 20% ===== */
+const alertBat=(f,p)=>{
+ const o=document.createElement('div');o.className='cl-ov';
+ o.innerHTML=`<div class="cl-al"><div class="cl-i0" style="color:#1c1c1e">${batSvg(p,p===100,30)}</div><b>${esc(nm(f))} 的手机${p===100?'已充满电':'电量只剩 20%'}</b><small>${p===100?'电量 100%，可以拔掉充电器啦':'记得提醒 TA 充电'}</small><div class="cl-bt"><button class="cl-ok" data-x>好的</button></div></div>`;
+ document.body.append(o);
+ o.onclick=e=>{if(e.target===o)o.remove()};
+ o.querySelector('[data-x]').onclick=()=>o.remove();
+};
+const watch=()=>{
+ const f=act();if(!f)return;
+ const s=stOf(f);
+ if(!s.p)return;
+ const p=s.p;s.p=0;
+ tip(f,p===100?`${nm(f)} 的手机已充满电（100%）`:`${nm(f)} 的手机电量剩余 20%`,'bat');
+ if(!document.querySelector('.cl-ov'))alertBat(f,p);
+};
+setInterval(watch,20000);setTimeout(watch,1500);
+
+/* ===== 独立聊天界面 ===== */
+const sheet=(r,send)=>{
+ const L=lockedList();if(!L.length)return;
+ const o=document.createElement('div');o.className='pv-ov';
+ o.innerHTML=`<div class="pv-sh"><i class="pv-gr"></i><h3>被 TA 限制的应用</h3><div class="pv-ls">${L.map((x,i)=>`<div class="cl-r" style="cursor:default"><span class="cl-nm">${esc(x.n)}<small>已被限制</small></span><button class="cl-rq" data-i="${i}">请求解锁</button></div>`).join('')}</div></div>`;
+ r.append(o);
+ o.onclick=e=>{if(e.target===o)o.remove()};
+ o.querySelectorAll('.cl-rq').forEach(b=>b.onclick=()=>{const x=L[+b.dataset.i];o.remove();send(`能帮我把${x.say}解锁吗？`)});
+};
+const chatView=(r,f,back)=>{
+ const H=chatOf(f);let bz=0;
+ r.classList.remove('sx');void r.offsetWidth;r.classList.add('sx');
+ r.innerHTML=`<div class="cl"><div class="cl-hd2"><button class="cl-bk" id="clk" aria-label="返回">${RT}</button><b>${esc(nm(f))}</b><span class="cl-lkw" id="cllw"></span></div><div class="cl-ms" id="clms"></div><div class="cl-ib"><input id="clin" placeholder="输入消息"><button id="clsd" aria-label="发送">${UP}</button></div></div>`;
+ const ms=r.querySelector('#clms'),inp=r.querySelector('#clin');
+ const draw=()=>{
+  ms.innerHTML=H.map(m=>m.r==='sys'?`<div class="cl-sy">${esc(m.c)}</div>`:`<div class="cl-bw ${m.r==='me'?'u':'o'}"><div class="cl-av" style="background-image:url('${m.r==='me'?(f.myAv||DEF):(f.chatAv||f.avatar||DEF)}')"></div><div class="cl-bv">${esc(m.c)}</div></div>`).join('');
+  ms.scrollTop=1e9;
+  const L=lockedList(),w=r.querySelector('#cllw');
+  w.innerHTML=L.length?`<button class="cl-lk">${LK}${L.length}</button>`:'';
+  const b=w.querySelector('button');if(b)b.onclick=()=>sheet(r,send);
+ };
+ const push=m=>{m.ts=Date.now();H.push(m);save();draw()};
+ const reply=async()=>{
+  bz=1;
+  const tmp=document.createElement('div');tmp.className='cl-sy';tmp.textContent=nm(f)+' 正在输入…';ms.append(tmp);ms.scrollTop=1e9;
+  try{
+   const hist=H.filter(m=>m.r!=='sys').slice(-30).map(m=>({r:m.r,c:m.c}));
+   const t=String(await window.ai(f,hist));
+   const parts=t.split(/<\|message\|>/).map(s=>s.trim()).filter(Boolean);
+   tmp.remove();
+   for(let i=0;i<parts.length;i++){if(i)await new Promise(z=>setTimeout(z,450));if(!r.isConnected)break;push({r:'ai',c:parts[i]})}
+  }catch(e){tmp.remove();push({r:'ai',c:'⚠️ '+e})}
+  bz=0;
+ };
+ const send=v=>{v=(v||'').trim();if(!v||bz)return;push({r:'me',c:v});reply()};
+ r.querySelector('#clk').onclick=back;
+ r.querySelector('#clsd').onclick=()=>{const v=inp.value;inp.value='';send(v)};
+ inp.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();const v=inp.value;inp.value='';send(v)}};
+
+ /* 进入聊天：补上电量与软件的系统提示 */
+ const s=stOf(f),last=k=>[...H].reverse().find(m=>m.k===k);
+ const lb=last('bat');
+ if(!lb||Date.now()-lb.ts>1800000)H.push({r:'sys',c:`${nm(f)} 的手机电量 ${Math.round(s.bat)}%${s.chg?' · 充电中':''}`,k:'bat',ts:Date.now()});
+ const lm=last('me');
+ if(!lm||lm.c!=='你正在使用「智能遥控」'||Date.now()-lm.ts>300000)H.push({r:'sys',c:'你正在使用「智能遥控」',k:'me',ts:Date.now()});
+ save();draw();genApp(f);
+
+ const upd=()=>{if(!r.isConnected||!r.querySelector('#clms')){window.removeEventListener('cel-chat',upd);clearInterval(tm);return}draw()};
+ window.addEventListener('cel-chat',upd);
+ const tm=setInterval(()=>{if(!r.isConnected||!r.querySelector('#clms')){clearInterval(tm);return}genApp(f)},60000);
+};
+
+/* ===== 智能遥控主页面 ===== */
+window.irApp=function(r){
+ const c=cel(),rl=c.real;
+ const refresh=()=>{drawTop();drawHint();drawList()};
+
+ const build=()=>{
+  r.innerHTML=`<div class="cl">
+   <div class="cl-hd"><button class="cl-rt" id="clr">Return</button>
+    <div class="cl-sg"><button data-m="cel">管理Celyra</button><button data-m="real">管理真实手机</button></div><span></span></div>
+   <div class="cl-bd"><div id="clpm"></div><div id="clht"></div><div id="cllist"></div></div>
+   <div class="cl-bar"><button class="on">${I_HOME}<span>主页</span></button><button id="clch">${I_CHAT}<span>聊天</span></button></div></div>`;
+  r.querySelector('#clr').onclick=()=>closeApp();
+  r.querySelectorAll('.cl-sg button').forEach(b=>b.onclick=()=>{c.mode=b.dataset.m;save();paintMode();drawList()});
+  r.querySelector('#clch').onclick=openChat;
+  paintMode();refresh();
+ };
+ const paintMode=()=>r.querySelectorAll('.cl-sg button').forEach(b=>b.classList.toggle('on',b.dataset.m===(c.mode==='real'?'real':'cel')));
+
+ /* ===== 好友授权与权限开关 ===== */
+ const drawTop=()=>{
+  const f=fr();
+  r.querySelector('#clpm').innerHTML=`<div class="cl-cd cl-pm"><button class="cl-pl" id="clp"><b>- 开启权限 -</b><small>${f?'已绑定：'+esc(nm(f)):'点击选择微信好友'}</small></button><label class="cl-sw"><input type="checkbox" id="cls" ${c.on?'checked':''} aria-label="给好友开启权限"><i></i></label></div>`;
+  r.querySelector('#clp').onclick=()=>choose(r,refresh);
+  r.querySelector('#cls').onchange=e=>{
+   c.on=e.target.checked;if(!c.on)clearLocks();save();
+   if(c.on&&!fr())choose(r,refresh);
+   drawHint();drawList()};
+ };
+ const drawHint=()=>{
+  r.querySelector('#clht').innerHTML=!c.on?'<p class="cl-ht">开启右侧开关并选择好友后，勾选的应用才允许 TA 远程上锁。</p>'
+   :!fr()?'<p class="cl-ht">还没有选择好友，点击「- 开启权限 -」绑定，管控暂未生效。</p>'
+   :'<p class="cl-ht">权限已生效：勾选的应用，TA 可以远程上锁。</p>'};
+
+ /* ===== 应用列表 ===== */
+ const drawList=()=>{
+  const box=r.querySelector('#cllist');
+  if(c.mode!=='real'){
+   box.innerHTML=`<div class="cl-sec">Celyra 内的应用</div><div class="cl-cd cl-ls">${APPS.map(id=>`<div class="cl-r" data-id="${id}">${icV(id)}<span class="cl-nm">${esc(nOf(id))}${lockedV(id)?'<small>已被限制</small>':''}</span><i class="cl-ck${c.ok[id]?' on':''}">${CK}</i></div>`).join('')}</div>`;
+   box.querySelectorAll('.cl-r').forEach(x=>x.onclick=()=>{const id=x.dataset.id;c.ok[id]=!c.ok[id];if(!c.ok[id])delete c.lock[id];save();drawList()});
+   return}
+  if(!rl.paired){
+   box.innerHTML=`<div class="cl-cd cl-cn"><h3>连接真实手机</h3><p>在真实手机的配套 App 中输入下面的配对码，完成桥接后即可选择要管控的应用。</p><div class="cl-c0">${rl.code||'······'}</div><button class="cl-bb" id="clpair">${rl.code?'开始配对':'生成配对码'}</button><p class="cl-nt">网页无法直接操作手机系统应用，上锁指令需要由手机端 App 接收执行。</p></div>`;
+   r.querySelector('#clpair').onclick=pair;
+   return}
+  box.innerHTML=`<div class="cl-cd cl-lv"><i></i><span>已连接真实手机</span><button id="cldis">断开</button></div><div class="cl-sec">真实手机内的应用</div><div class="cl-cd cl-ls">${rl.apps.map((a,i)=>`<div class="cl-r" data-i="${i}">${icR(a)}<span class="cl-nm">${esc(a)}${lockedR(a)?'<small>已被限制</small>':''}</span><i class="cl-ck${rl.ok[a]?' on':''}">${CK}</i></div>`).join('')}<div class="cl-r cl-ad" id="cladd"><i class="cl-ic cl-plus">+</i><span class="cl-nm">添加应用</span></div></div>`;
+  box.querySelectorAll('.cl-r[data-i]').forEach(x=>x.onclick=()=>{const a=rl.apps[+x.dataset.i];rl.ok[a]=!rl.ok[a];if(!rl.ok[a])delete rl.lock[a];save();drawList()});
+  r.querySelector('#cladd').onclick=()=>{
+   const n=(prompt('应用名称')||'').trim().slice(0,8);
+   if(!n)return;if(rl.apps.includes(n))return toast('已经有这个应用了');
+   rl.apps.push(n);save();drawList()};
+  r.querySelector('#cldis').onclick=()=>{if(!confirm('断开与真实手机的连接？'))return;rl.paired=false;rl.code='';rl.lock={};save();drawList()};
+ };
+ const pair=()=>{
+  if(!rl.code){rl.code=String(Math.floor(100000+Math.random()*900000));save();drawList();return}
+  const b=r.querySelector('#clpair');b.textContent='正在配对…';b.disabled=true;
+  setTimeout(()=>{rl.paired=true;rl.code='';save();toast('已连接真实手机');if(r.isConnected)drawList()},1300)};
+
+ /* ===== 底部【聊天】：智能遥控自己的聊天界面 ===== */
+ const openChat=()=>{
+  const f=fr();
+  if(!f){toast('先选择一位好友');choose(r,refresh);return}
+  chatView(r,f,()=>build())};
+
+ build();
+ if(goChat){goChat=0;if(fr())openChat()}
+};
+
+/* ===== AI：知道权限与状态；回复里的 [[lock:应用名]] / [[unlock:应用名]] 生效并被去掉 ===== */
+const hint=f=>{
+ const c=cel(),rl=c.real,s=stOf(f),u=uName(f);
+ const can=[...APPS.filter(id=>c.ok[id]).map(nOf),...(rl.paired?rl.apps.filter(a=>rl.ok[a]).map(a=>'真机·'+a):[])];
+ const lk=lockedList().map(x=>x.n);
+ return `（系统提示，不用回复这条：${u}在「智能遥控」里授权你远程管控 TA 的手机应用。${can.length?`你可以锁住的应用：${can.join('、')}。`:'TA 目前没有勾选任何可管控的应用，你不能锁任何应用。'}当前已被你锁住：${lk.length?lk.join('、'):'无'}。你的手机状态：电量 ${Math.round(s.bat)}%${s.chg?'（充电中）':''}${s.app?`，正在使用「${s.app}」`:''}；${u}此刻正在使用「${myApp()}」。规则：你要锁某个应用，必须在回复末尾单独写上标记 [[lock:应用名]]，只在嘴上说“锁了”是不会生效的；${u}请求解锁而你愿意时，必须写上 [[unlock:应用名]]，不愿意就不写，可以按人设拒绝、撒娇或提条件。锁的时候要符合人设和当下情境（比如催 TA 早睡、吃醋、闹别扭），不要频繁锁。标记里只写应用名，不要念出来，也不要向 TA 提到标记。）`};
+const doOp=(f,op,raw)=>{
+ const c=cel(),rl=c.real,n=raw.replace(/^真机[·・:：\s]*/,'').trim();
+ let tg=null;
+ if(/^真机/.test(raw)){if(rl.paired&&rl.apps.includes(n)&&rl.ok[n])tg={m:rl.lock,k:n,n:'真机·'+n}}
+ else{const id=APPS.find(i=>nOf(i).toLowerCase()===n.toLowerCase());if(id&&c.ok[id])tg={m:c.lock,k:id,n:nOf(id)}}
+ if(!tg)return;
+ if(op==='lock'&&!tg.m[tg.k]){tg.m[tg.k]={ts:Date.now(),by:f.id};toast(`「${tg.n}」已被 ${nm(f)} 限制`);tip(f,`「${tg.n}」已被 ${nm(f)} 限制`,'lk')}
+ else if(op==='unlock'&&tg.m[tg.k]){delete tg.m[tg.k];toast(`${nm(f)} 已解锁「${tg.n}」`);tip(f,`${nm(f)} 已解锁「${tg.n}」`,'lk')}
+ else return;
+ save();
+};
+
+/* 兜底：对方只在嘴上说“锁了 / 解开了”、忘了写标记时，按回复里的应用名判断 */
+const guess=(f,t)=>{
+ const c=cel(),rl=c.real,names=[];
+ APPS.filter(id=>c.ok[id]).forEach(id=>names.push(nOf(id)));
+ if(rl.paired)rl.apps.filter(a=>rl.ok[a]&&!names.includes(a)).forEach(a=>names.push('真机·'+a));
+ const lockSay=/(锁住|锁了|锁上|锁定|帮你锁|给你锁|已经锁|限制了|限制住)/,lockNo=/(不锁|没锁|不会锁|不想锁|才不|解锁|解开)/;
+ const unSay=/(解锁了|解开了|已解锁|已经解开|帮你解|给你解|解了)/,unNo=/(不给|不帮|不解|才不|不会解|没解)/;
+ names.forEach(n=>{
+  const plain=n.replace(/^真机·/,''),hit=t.includes(plain);
+  if(!hit)return;
+  const locked=n.startsWith('真机·')?!!rl.lock[plain]:!!c.lock[APPS.find(i=>nOf(i)===n)];
+  if(!locked&&lockSay.test(t)&&!lockNo.test(t))doOp(f,'lock',n);
+  else if(locked&&unSay.test(t)&&!unNo.test(t))doOp(f,'unlock',n);
+ });
+};
+const apply=(f,t)=>{
+ const ops=[];
+ const o=t.replace(/\[\[\s*(lock|unlock)\s*[:：]\s*([^\]\n]+?)\s*\]\]/gi,(m,op,n)=>{ops.push([op.toLowerCase(),n.trim()]);return ''});
+ if(!ops.length){guess(f,t);return t}
+ ops.forEach(([op,n])=>doOp(f,op,n));
+ return o.replace(/<\|message\|>\s*(?=<\|message\|>)/g,'').replace(/(\s*<\|message\|>)+\s*$/,'').replace(/^(\s*<\|message\|>)+/,'').trim();
+};
+const aiP=window.ai;
+window.ai=async function(c,hist,mode){
+ const f=act();
+ let on=!!(f&&c&&c.id===f.id&&!mode&&Array.isArray(hist));
+ if(on&&/^（系统指令/.test(String(hist.length?hist[hist.length-1].c:'')))on=false;
+ if(on)hist=[{r:'me',c:hint(f)},...hist];
+ const t=await aiP.call(this,c,hist,mode);
+ return on&&typeof t==='string'?apply(f,t):t;
+};
+};
+if(document.readyState==='complete')__celRun();else window.addEventListener('load',__celRun);
+</script>
+
 </body>
 </html>
