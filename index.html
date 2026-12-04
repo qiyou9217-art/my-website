@@ -5,12 +5,12 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="theme-color" content="#ffffff">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#e9eef6">
 <meta name="format-detection" content="telephone=no">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Great+Vibes&display=swap">
-<script>try{const m={name:'Celyra',short_name:'Celyra',display:'standalone',orientation:'portrait',background_color:'#ffffff',theme_color:'#ffffff',start_url:location.href.split('#')[0],icons:[{src:'https://imgbed.heliar.top/i/yviWvatG_11T-uET_IMG_20261103_171108_image_repair_1793697282856.jpg',sizes:'512x512',type:'image/jpeg'}]};const l=document.createElement('link');l.rel='manifest';l.href=URL.createObjectURL(new Blob([JSON.stringify(m)],{type:'application/manifest+json'}));document.head.append(l)}catch(e){}</script>
+<script>try{const m={name:'Celyra',short_name:'Celyra',display:'fullscreen',display_override:['fullscreen','standalone'],orientation:'portrait',background_color:'#e9eef6',theme_color:'#e9eef6',start_url:location.href.split('#')[0],icons:[{src:'https://imgbed.heliar.top/i/yviWvatG_11T-uET_IMG_20261103_171108_image_repair_1793697282856.jpg',sizes:'512x512',type:'image/jpeg'}]};const l=document.createElement('link');l.rel='manifest';l.href=URL.createObjectURL(new Blob([JSON.stringify(m)],{type:'application/manifest+json'}));document.head.append(l)}catch(e){}</script>
 <title>Celyra</title>
 <link rel="icon" href="https://imgbed.heliar.top/i/yviWvatG_11T-uET_IMG_20261103_171108_image_repair_1793697282856.jpg">
 <link rel="apple-touch-icon" href="https://imgbed.heliar.top/i/yviWvatG_11T-uET_IMG_20261103_171108_image_repair_1793697282856.jpg">
@@ -467,7 +467,14 @@ function toast(t){const d=document.createElement('div');d.className='toast';d.te
 /* ===== 图片选择与压缩 ===== */
 /* 带透明的图保留透明（PNG），不透明的才压成 JPEG */
 function encA(c,q){try{const d=c.getContext('2d').getImageData(0,0,c.width,c.height).data;for(let i=3;i<d.length;i+=4)if(d[i]<250)return c.toDataURL('image/png')}catch(e){}return c.toDataURL('image/jpeg',q)}
-function shrink(src,max,cb){const im=new Image();im.onload=()=>{const k=Math.min(1,max/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.max(1,Math.round(im.width*k));c.height=Math.max(1,Math.round(im.height*k));c.getContext('2d').drawImage(im,0,0,c.width,c.height);cb(encA(c,.82))};im.src=src}
+function shrink(src,max,cb){
+ const fin=im=>{try{const w=im.naturalWidth||im.width,h=im.naturalHeight||im.height,k=Math.min(1,max/Math.max(w,h)),c=document.createElement('canvas');
+  c.width=Math.max(1,Math.round(w*k));c.height=Math.max(1,Math.round(h*k));const g=c.getContext('2d');g.imageSmoothingQuality='high';g.drawImage(im,0,0,c.width,c.height);
+  if(im.close)im.close();const out=encA(c,.82);c.width=c.height=1;if(/^blob:/.test(src))URL.revokeObjectURL(src);cb(out)}catch(e){alert('图片处理失败，请换一张小一点的图')}};
+ const viaImg=()=>{const im=new Image();im.decoding='async';im.onload=()=>setTimeout(()=>fin(im),30);im.onerror=()=>alert('图片读取失败');im.src=src};
+ if(/^blob:/.test(src)&&window.createImageBitmap){
+  fetch(src).then(r=>r.blob()).then(bl=>createImageBitmap(bl,{resizeWidth:max*2,resizeQuality:'medium'})).then(bm=>setTimeout(()=>fin(bm),30)).catch(viaImg);
+ }else viaImg()}
 
 /* ===== 图标 ===== */
 const P={
@@ -602,8 +609,38 @@ function chat(r,st,c,back){
 }
 
 /* ===== 角色卡导入（支持 PNG 内嵌 / JSON / TXT / MD） ===== */
+async function docxToText(f){
+ if(typeof DecompressionStream==='undefined')throw'当前浏览器不支持 docx，请改用 txt';
+ const b=new Uint8Array(await f.arrayBuffer()),dv=new DataView(b.buffer);
+ let e=b.length-22;while(e>=0&&dv.getUint32(e,true)!==0x06054b50)e--;
+ if(e<0)throw'不是有效的 docx 文件';
+ let p=dv.getUint32(e+16,true);const n=dv.getUint16(e+10,true);
+ for(let i=0;i<n;i++){
+  const cm=dv.getUint16(p+10,true),cs=dv.getUint32(p+20,true),nl=dv.getUint16(p+28,true),xl=dv.getUint16(p+30,true),cl=dv.getUint16(p+32,true),lo=dv.getUint32(p+42,true);
+  if(new TextDecoder().decode(b.slice(p+46,p+46+nl))==='word/document.xml'){
+   const st=lo+30+dv.getUint16(lo+26,true)+dv.getUint16(lo+28,true),data=b.slice(st,st+cs);
+   const xml=cm===0?new TextDecoder().decode(data):await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text();
+   return xml.replace(/<\/w:p>/g,'\n').replace(/<w:tab\/>/g,'\t').replace(/<w:br\/>/g,'\n').replace(/<[^>]+>/g,'').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&apos;/g,"'").replace(/&amp;/g,'&').replace(/\n{3,}/g,'\n\n').trim();
+  }
+  p+=46+nl+xl+cl;
+ }
+ throw'没有找到文档内容';
+}
+const NAMEKEY=/^[ \t#*\-•>【\[]*(?:姓名|名字|名称|角色名|人设名|人物名|昵称|Name|name)[】\]*]*[ \t]*[:：][ \t]*([^\n]{1,40})$/m;
+function guessName(t,base){
+ const m=t.match(NAMEKEY);
+ if(m){const n=m[1].replace(/[*_`"“”'‘’「」『』《》]/g,'').split(/[，,；;（(|/、\s]/)[0].trim();if(n)return n}
+ const m2=t.match(/(?:我叫|名叫|名为|叫做)\s*([\u4e00-\u9fa5A-Za-z·]{1,12})/);if(m2)return m2[1];
+ const first=t.split('\n').map(x=>x.trim()).find(Boolean)||'';
+ const h=first.replace(/^[#*\s【\[]+|[#*\s】\]]+$/g,'').replace(/[:：].*$/,'').replace(/(人设|设定|角色卡|角色设定|人物设定)$/,'').trim();
+ if(h&&h.length<=12&&!/[。！？，,.]/.test(h))return h;
+ return base;
+}
 async function readCard(f){
  const ext=f.name.split('.').pop().toLowerCase(),base=f.name.replace(/\.[^.]+$/,'');let j,av='';
+ if(f.size>12*1024*1024)throw'文件太大';
+ const head=new Uint8Array(await f.slice(0,4).arrayBuffer());
+ const isZip=head[0]===0x50&&head[1]===0x4B;
  if(ext==='png'){
   const b=new Uint8Array(await f.arrayBuffer()),dv=new DataView(b.buffer);let p=8;
   while(p<b.length){const n=dv.getUint32(p),ty=String.fromCharCode(...b.slice(p+4,p+8));
@@ -612,11 +649,17 @@ async function readCard(f){
    p+=12+n}
   av=await new Promise(res=>shrink(URL.createObjectURL(f),256,res));
  }else if(ext==='json')j=JSON.parse(await f.text());
- else j={name:base,description:await f.text()};
+ else{
+  const txt=(ext==='docx'||isZip?await docxToText(f):await f.text()).trim();
+  if(!txt)throw'文件里没有文字';
+  const body=txt.split('\n').filter(x=>!NAMEKEY.test(x)).join('\n').trim()||txt;
+  j={name:guessName(txt,base),description:txt,_sign:body};
+ }
  if(!j)throw'未找到角色数据';
  const d=j.data||j,persona=[d.description,d.personality,d.scenario].filter(Boolean).join('\n');
- return{name:d.name||base,persona,sign:(d.personality||d.description||'').replace(/\s+/g,' ').slice(0,20)||'这个人很神秘',avatar:av,first:d.first_mes||''};
+ return{name:d.name||base,persona,sign:(j._sign||d.personality||d.description||'').replace(/\s+/g,' ').slice(0,20)||'这个人很神秘',avatar:av,first:d.first_mes||''};
 }
+
 function addContact(o){
  const id=uid();S.contacts.push({id,name:o.name,sign:o.sign||'',persona:o.persona||'',avatar:o.avatar||''});
  if(o.first)S.chats['wx'+id]=[{r:'ai',c:o.first,n:o.name,t:Date.now()}];save();
@@ -681,6 +724,7 @@ renderWall();renderHome();
 /* ===== 聊天详情：配色变量（日间 / 夜间） ===== */
 .cd{--bg:#f4f5f7;--fg:#111;--bo:#111;--bot:#fff;--bm:#e5e5ea;--bmt:#111;--pill:#fff;--ring:#f4f4f6;--mut:#8e8e93;--ph:40px;--lbs:48px;flex:1;min-height:0;display:flex;flex-direction:column;position:relative;background:var(--bg);color:var(--fg);transition:background .3s,color .3s}
 .cd.nt{--bg:#0d0d0f;--fg:#f2f2f7;--bo:#000;--bot:#f2f2f7;--bm:#3a3a3c;--bmt:#f2f2f7;--pill:#2c2c2e;--ring:#3a3a3c}
+.cd .ml{background:transparent;color:var(--fg)}
 
 /* ===== 顶部 Header ===== */
 .ch{display:flex;align-items:center;gap:10px;padding:10px 14px;flex:none}
@@ -701,10 +745,10 @@ renderWall();renderHome();
 .mb{position:relative;max-width:70%;padding:7px 11px;border-radius:5px;font-size:15px;line-height:1.5;white-space:pre-wrap;word-break:break-word;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;animation:pop .2s}
 .mr.o .mb{background:var(--bo);color:var(--bot)}
 .mr.u .mb{background:var(--bm);color:var(--bmt)}
-.mb::before{content:"";position:absolute;top:11px;width:0;height:0;border:7px solid transparent}
-.mr.o .mb::before{left:-12px;border-right-color:var(--bo)}
-.mr.u .mb::before{right:-12px;border-left-color:var(--bm)}
-.mb.bare::before{display:none}
+.cd:not(.ctm) .mb::before{content:"";position:absolute;top:11px;width:0;height:0;border:7px solid transparent}
+.cd:not(.ctm) .mr.o .mb::before{left:-12px;border-right-color:var(--bo)}
+.cd:not(.ctm) .mr.u .mb::before{right:-12px;border-left-color:var(--bm)}
+.cd .mb.bare::before{display:none}
 .mq{display:flex;flex-direction:column;gap:5px;min-width:0;max-width:70%}
 .mq .mb{max-width:100%}
 .mr.o .mq{align-items:flex-start}.mr.u .mq{align-items:flex-end}
@@ -1031,7 +1075,7 @@ window.wechat=function(r){
  const addFriend=()=>modal(r,'添加好友','<input id="fn" placeholder="名字"><input id="fs" placeholder="个性签名"><textarea id="fp" rows="3" placeholder="人设（选填）"></textarea>',o=>{
   const name=o.querySelector('#fn').value.trim();if(!name)return false;
   addContact({name,sign:o.querySelector('#fs').value.trim(),persona:o.querySelector('#fp').value.trim()});draw()});
- const importFile=()=>{const i=document.createElement('input');i.type='file';i.accept='.json,.png,.txt,.md';
+ const importFile=()=>{const i=document.createElement('input');i.type='file';i.accept='.json,.png,.txt,.md,.docx';
   i.onchange=async()=>{const f=i.files[0];if(!f)return;try{addContact(await readCard(f));draw()}catch(e){alert('导入失败：'+e)}};i.click()};
  const makeGroup=()=>{
   if(S.contacts.length<2)return alert('至少需要 2 位好友才能创建群聊');
@@ -1144,6 +1188,7 @@ window.wechat=function(r){
 .sw input:checked+i{background:#000}.sw input:checked+i::after{transform:translateX(20px)}
 .sv2{position:absolute;left:20px;right:20px;bottom:calc(env(safe-area-inset-bottom) + 24px);height:52px;border-radius:26px;background:#000;color:#fff;display:grid;place-items:center;font-weight:600;font-size:16px;box-shadow:0 8px 24px rgba(0,0,0,.25);cursor:pointer;z-index:5}
 .sv2:active{transform:scale(.97)}
+#sbd{padding-bottom:calc(env(safe-area-inset-bottom) + 120px)!important}
 .op{padding:15px 4px;font-size:16px;text-align:center;cursor:pointer;border-radius:12px}
 .op:active{background:#f4f5f7}
 .tip{color:#8e8e93;line-height:1.6;margin:6px 0}
@@ -1200,7 +1245,7 @@ window.ai=async function(c,hist){
  const wb=S.wb.map(b=>{const its=b.items.filter((_,i)=>!sel||sel.has(b.id+':'+i));return its.length?`【${b.name}】\n`+its.map(i=>`${i.t}：${i.c}`).join('\n'):''}).filter(Boolean).join('\n\n');
  const rules=[];
  if(c.remote)rules.push('当前是异地线上聊天：严禁任何心理、动作、神态描写，禁止用括号()（）写动作和心理，禁止使用引号""“”，只输出纯语言文本（颜文字可以正常使用，要完整输出）。');
- if(c.trans)rules.push('如果你使用外语（非中文）回复，请在回复后另起一行，以「【译】」开头附上中文翻译；用中文回复时不要加。');
+ if(c.trans)rules.push('双语模式已开启：只要某条消息里用了外语（非中文），就必须在这同一条消息里、外语原文之后紧跟「【译】」再写中文翻译，格式固定为「外语原文【译】中文翻译」，中间不换行，不能用括号、冒号或其他写法代替【译】；整条都是中文时不要加【译】。');
  if(c.moment)rules.push('只有出现重要节点（重大事件、明显的情绪变化、特殊的日子）时，才在回复末尾另起一行输出 [[动态:你想发的朋友圈内容]]；绝大多数回复不要输出这个标记。');
   if(c.black)rules.push('用户已将你拉黑：你会发现自己被拉黑了但照常发消息，条数和语气都和平时一样，按消息发送规则分多条发，只是你发的每条消息前面会带红色感叹号。可以流露无奈或想解释，但保持角色。');
  if(c.fdel)rules.push('对方已将你删除好友。请只发送一条添加好友的验证申请（一句话，符合人设），不要写其他内容。');
@@ -1246,7 +1291,7 @@ const decor=(r,c,back)=>{
 
 /* ===== 单独美化：背景 / 气泡颜色 / 字号 / 圆角 / 自定义 CSS ===== */
 const applyBz=(r,c)=>{
- const z=c.bz||{};r.querySelectorAll('style[data-cz]').forEach(s=>s.remove());
+ const z=c.bz||{};r.querySelectorAll('style[data-cz]').forEach(s=>s.remove());{const cd=r.querySelector('#cd');if(cd)cd.classList.toggle('ctm',!!z.css)}
  const v=[['ob','--bo'],['ot','--bot'],['mb','--bm'],['mt','--bmt']].filter(([k])=>z[k]).map(([k,n])=>`${n}:${z[k]}`).join(';');
  const css=(v?`#cd:not(.nt){${v}}`:'')+(z.fs?`#cd .mb{font-size:${z.fs}px}`:'')+(z.rd?`#cd .mb{border-radius:${z.rd}px}`:'')+(z.bg?`#cd .ml{background:url("${z.bg}") center/cover}`:'')+(z.css||'');
  if(!css)return;const s=document.createElement('style');s.dataset.cz=1;s.textContent=css;r.append(s);
@@ -1495,7 +1540,7 @@ const css4=(z,pv)=>{
 };
 const apply4=(r,c)=>{
  r.querySelectorAll('style[data-cz],style[data-c4]').forEach(s=>s.remove());
- const css=css4(c.bz2||{},false);if(!css)return;
+ {const z2=c.bz2||{},cd=r.querySelector('#cd');if(cd)cd.classList.toggle('ctm',!!(z2.css&&z2.on))}const css=css4(c.bz2||{},false);if(!css)return;
  const s=document.createElement('style');s.dataset.c4=1;s.textContent=css;r.append(s);
 };
 
@@ -1503,9 +1548,9 @@ const apply4=(r,c)=>{
 const decor4=(r,c)=>{
  if(!(c.bz2||{}).ts)return;const H=S.chats['wx'+c.id]||[];
  r.querySelectorAll('#ml .rw:not([data-t4])').forEach(w=>{
-  w.dataset.t4=1;const m=H[+w.dataset.i],mr=w.querySelector('.mr'),b=mr&&mr.querySelector(':scope > .mb');
+  w.dataset.t4=1;const m=H[+w.dataset.i],mr=w.querySelector('.mr'),b=mr&&mr.querySelector(':scope > .mb, :scope > .mq > .mb');
   if(!m||!m.t||!b)return;
-  const mc=document.createElement('div');mc.className='mc';mr.insertBefore(mc,b);mc.append(b);
+  const mc=document.createElement('div');mc.className='mc';const tg=b.parentElement===mr?b:b.parentElement;mr.insertBefore(mc,tg);mc.append(tg);
   const s=document.createElement('small');s.className='ts';s.textContent=tfmt(m.t);mc.append(s)});
 };
 
@@ -1534,10 +1579,19 @@ const ai3=window.ai;
 window.ai=async function(c,hist){
  if(!(c.bz2&&c.bz2.img))return ai3(c,hist);
  const p=c.persona,ap=String(c.bz2.imgp||'').trim();
- c.persona=(p||'')+'\n【生图能力】当适合展示画面（自拍、风景、食物、场景等）时，可在回复末尾另起一行输出 [[生图:对画面的详细描述]]；不要频繁使用，大多数回复不需要。'+(ap?`你的外貌已固定为：${ap}。生图描述里只写场景、动作、表情、构图，不必重复外貌。`:'');
+ c.persona=(p||'')+'\n【生图能力】当适合展示画面（自拍、风景、食物、场景等）时，可在回复末尾另起一行输出 [[生图:对画面的详细描述]]；不要频繁使用，大多数回复不需要。'+(ap?`你的外貌已固定为：${ap}。生图描述里只写场景、动作、表情、构图，不必重复外貌。`:'')+'\n【重要】已开启真实生图：发图只能用 [[生图:描述]]，严禁再用「【图片】描述」这种文字图片，也不要用文字去描述画面内容；发图时配一两句自然的话即可。';
  let t;try{t=await ai3(c,hist)}finally{c.persona=p}
+ t=String(t);
  const m=t.match(/\[\[生图[:：]([\s\S]*?)\]\]/);
- if(m){t=t.replace(m[0],'').trim()||'（发来一张图片）';genImg(c,m[1].trim())}
+ let scene=m?m[1].trim():'';
+ t=t.replace(/\[\[生图[:：][\s\S]*?\]\]/g,'');
+ /* 兜底：AI 还是写了「【图片】描述」时，不发文字图，改成拿描述去生图 */
+ const keep=[];
+ t.split(/\s*<\|message\|>\s*/).forEach(s=>{
+  const ln=s.split('\n').filter(l=>{const mm=l.trim().match(/^【图片】\s*(.*)$/);if(mm){if(!scene)scene=mm[1].trim()||'一张照片';return false}return true}).join('\n').trim();
+  if(ln)keep.push(ln)});
+ t=keep.join('<|message|>');
+ if(scene){if(!t)t='给你看～';genImg(c,scene)}
  return t;
 };
 
@@ -1574,7 +1628,7 @@ function hook(r,c,back){
  const pvHTML=()=>{
   const nt=(S.night||{})[c.id]?' nt':'',ts=z.ts;
   const row=(s,a,t)=>`<div class="rw"><div class="mr ${s}"><div class="ma" style="background-image:url('${a}')"></div>${ts?`<div class="mc"><div class="mb">${t}</div><small class="ts">12:30</small></div>`:`<div class="mb">${t}</div>`}</div></div>`;
-  return `<style>${css4(z,true)}</style><div class="cd pvbox${nt}" id="cd"><div class="ml">${row('o',av.chatAv||DEF,'你好呀～')}${row('u',av.myAv||DEF,'晚上好，今天过得怎么样？')}</div></div>`};
+  return `<style>${css4(z,true)}</style><div class="cd pvbox${nt}${z.css?' ctm':''}" id="cd"><div class="ml">${row('o',av.chatAv||DEF,'你好呀～')}${row('u',av.myAv||DEF,'晚上好，今天过得怎么样？')}</div></div>`};
  const pv=()=>{const w=B.querySelector('.pvw');if(w)w.innerHTML=pvHTML()};
 
  const html=()=>{
@@ -2888,6 +2942,12 @@ const RULE=name=>`【聊天消息发送规则】
 吃饭了吗？`;
 
 /* ===== 转账：用户有未收款的转账时，告诉 AI 可以用 [[收款]] 收下 ===== */
+const TRN='\n【双语格式（优先于上面的字数限制）】当前开启了双语聊天。凡是你发的外语（非中文）消息，必须是「外语原文【译】中文翻译」写在同一条消息里：原文和【译】之间不要换行、不要插入 <|message|>；外语原文不受 25 字限制，但一条消息仍只放一句话；每一条外语消息都要带自己的【译】，不能把译文集中放在最后；纯中文消息不要加【译】。示例：\nI missed you today【译】我今天很想你\n<|message|>\nWhat are you doing now?【译】你现在在干嘛？';
+const normTr=t=>String(t)
+ .replace(/[【\[［]\s*(?:中文)?(?:翻译|译文|中译|译)\s*[】\]］]/g,'【译】')
+ .replace(/\s*[（(]\s*(?:译|翻译|中文|中译)\s*[:：]\s*([^）)]*)[）)]/g,'【译】$1')
+ .replace(/\s*<\|message\|>\s*(?=【译】)/g,'')
+ .replace(/[ \t]*\n+[ \t]*(?=【译】)/g,'');
 const VR='\n【心声】每次回复的最后另起一行，以「【心声】」开头，用第一人称写出你此刻没有说出口的真实内心想法（不少于15字，60字以内）。这一行只用于单独展示，不要在正文里提到“心声”。';
 const TF='\n【转账】用户刚给你发了一笔转账（见聊天记录里的【转账】）。你愿意收下，就在回复里任意位置写 [[收款]]（这个标记不会显示给用户），并像真人一样回应；不想收就不要写，并自然地说明原因。';
 const pending=H=>{
@@ -2933,9 +2993,10 @@ window.ai=async function(c,hist,mode){
  }
 
  const pd=pending(S.chats['wx'+c.id]||[]),p=c.persona;
- c.persona=(p||'')+'\n'+RULE(c.name)+(pd?TF:'')+VR;
+ c.persona=(p||'')+'\n'+RULE(c.name)+(c.trans?TRN:'')+(pd?TF:'')+VR;
  let t;try{t=await ai8(c,hist,mode)}finally{c.persona=p}
  t=scrub(t);
+if(c.trans)t=normTr(t);
 /* 心声：和回复同一次生成，取出后单独保存；模型没按格式写时，后台补一条 */
 {const k=t.lastIndexOf('【心声】');let v0='';
   if(k>=0){v0=t.slice(k+4).replace(/^[:：\s]+/,'').split(SEP).join(' ').trim();t=t.slice(0,k).trim()}
@@ -5463,7 +5524,7 @@ const userName=c=>c.myRemark||c.myName||S.me.name;
 const plain=m=>{
  if(m.img)return '[图片]';if(m.card)return '[音乐邀请]';
  const x=typeof m.c==='string'?m.c:'';
- return x.replace(/^【语音】.*/,'[语音]').replace(/^【图片】.*/,'[图片]').replace(/^【转账】.*/,'[转账]').replace(/^【表情包】.*/,'[表情]').replace(/^【通话】.*/,'[通话]').replace(/^【线下】.*/,'[线下]').replace(/\n[\s\S]*$/,'').trim()};
+ return x.replace(/^【语音】.*/,'[语音]').replace(/^【图片】.*/,'[图片]').replace(/^【转账】.*/,'[转账]').replace(/^【表情包】.*/,'[表情]').replace(/^【通话】.*/,'[通话]').replace(/^【线下】.*/,'[线下]').replace(/【译】[\s\S]*$/,'').replace(/\n[\s\S]*$/,'').trim()};
 const chatOf=c=>(S.chats['wx'+c.id]||[]).filter(m=>!m.rc&&(m.c||m.img||m.card)&&!String(m.c||'').startsWith('【好友申请】'));
 const hue=s=>{let h=0;for(const ch of s)h=(h*31+ch.charCodeAt(0))%360;return h};
 const av=(name,url)=>url?`<div class="pw-av" style="background-image:url('${url}')"></div>`:`<div class="pw-av" style="background:hsl(${hue(name)},38%,62%)">${esc([...name][0]||'?')}</div>`;
@@ -9835,6 +9896,64 @@ window.openApp=function(id){const l=L();if(l&&l.locked(id)){l.show(id);return}
  const before=stack[stack.length-1],rv=oaF.apply(this,arguments),top=stack[stack.length-1];
  if(l&&top&&top!==before&&!top.dataset.cel){top.dataset.cel=id;l.open(id)}
  return rv}})();
+</script>
+
+<!-- ===== 补丁：全屏适配 + 主页铺满屏幕（粘贴在最后一个 </script> 之后、</body> 之前） ===== -->
+<style>
+html,body{background:#e9eef6;height:100dvh;overscroll-behavior:none}
+#wall{top:-120px;bottom:-120px}
+/* 主页：行高跟屏幕宽度走（2×2 小组件刚好是正方形，不再压住下面的图标）；屏幕够高时每页自动多出行 */
+#home .grid{grid-auto-rows:calc((100vw - 44px)/4 - 5px)}
+.ic .t{width:clamp(58px,15.5vw,72px);height:clamp(58px,15.5vw,72px);border-radius:clamp(16px,4.4vw,19px)}
+.ic svg{width:30px;height:30px}
+.slot.xs{align-items:flex-start}
+</style>
+<script>
+(()=>{
+
+/* 主页每页多出的行：编号从 60 起，每页 16 格（最多多 4 行），旧布局不受影响 */
+const BASE=60,EX=16,FIRST=5;
+const icH=id=>`<div class="ic" data-id="${id}"><div class="t" style="${S.icons[id]?`background-image:url('${S.icons[id]}')`:''}">${S.icons[id]?'':svg(P[id])}</div><span>${N[id]}</span></div>`;
+const fitX=()=>{document.querySelectorAll('#home .pgs .grid').forEach(g=>{
+ const f=g.querySelector('.slot:not(.xs)');if(!f)return;
+ const rh=f.getBoundingClientRect().height,cs=getComputedStyle(g),gap=parseFloat(cs.rowGap)||6,pad=(parseFloat(cs.paddingTop)||0)+(parseFloat(cs.paddingBottom)||0);
+ if(!rh)return;const n=Math.floor((g.clientHeight-pad+gap)/(rh+gap));
+ g.querySelectorAll('.slot.xs').forEach(s=>{s.style.display=(+s.dataset.r<=n)?'':'none'})})};
+const addX=()=>{
+ const L=S.layout,pgs=document.querySelector('#home .pgs');if(!pgs)return;
+ ['.pg1','.pg2','.pg3'].forEach((q,p)=>{const g=pgs.querySelector(q+' .grid');if(!g||g.querySelector('.slot.xs'))return;
+  for(let k=0;k<EX;k++){const i=BASE+EX*p+k,id=L.grid[i],d=document.createElement('div'),r=FIRST+1+Math.floor(k/4);
+   d.className='slot xs';d.dataset.i=i;d.dataset.r=r;d.style.gridColumn=(k%4)+1;d.style.gridRow=r;
+   if(id&&!(typeof id==='string'&&id.startsWith('W:')))d.innerHTML=icH(id);g.append(d);d.querySelectorAll('.ic').forEach(dragify)}});
+ fitX()};
+const rhX=window.renderHome;
+window.renderHome=function(){const L=S.layout;while(L.grid.length<BASE+EX*3)L.grid.push(null);
+ const v=rhX.apply(this,arguments);try{addX()}catch(e){console.error(e)}return v};
+window.addEventListener('resize',()=>setTimeout(fitX,60));
+if(window.ResizeObserver){const h=document.querySelector('#home');if(h)new ResizeObserver(fitX).observe(h)}
+window.renderHome();
+const meta=document.querySelector('meta[name="theme-color"]');
+const paint=c=>{if(meta)meta.content=c;document.documentElement.style.background=c};
+let last='';
+const sync=()=>{
+ const w=(window.S&&S.wall)||'';if(w===last)return;last=w;
+ if(!w){paint('#e9eef6');return}
+ const img=new Image();img.crossOrigin='anonymous';
+ img.onload=()=>{try{const c=document.createElement('canvas');c.width=c.height=1;const g=c.getContext('2d');
+  g.drawImage(img,0,0,img.width,Math.max(1,img.height*0.08),0,0,1,1);
+  const d=g.getImageData(0,0,1,1).data;paint(`rgb(${d[0]},${d[1]},${d[2]})`)}catch(e){paint('#e9eef6')}};
+ img.onerror=()=>paint('#e9eef6');img.src=w};
+sync();setInterval(sync,1500);
+
+/* 安卓 Chrome（非安装版）：第一次点屏幕时进入全屏，去掉顶部地址栏 */
+const fs=()=>window.matchMedia('(display-mode: fullscreen)').matches||window.matchMedia('(display-mode: standalone)').matches||!!document.fullscreenElement;
+if(/Android/i.test(navigator.userAgent)&&!window.Capacitor){
+ document.addEventListener('pointerup',()=>{
+  if(fs())return;const el=document.documentElement;
+  try{const r=(el.requestFullscreen||el.webkitRequestFullscreen).call(el,{navigationUI:'hide'});if(r&&r.catch)r.catch(()=>{})}catch(e){}
+ },{passive:true});
+}
+})();
 </script>
 </body>
 </html>
