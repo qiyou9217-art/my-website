@@ -8725,30 +8725,45 @@ const w5=()=>{const e=el(`<div class="wgt w5"><div class="w5h">${IM('w5a')}${TX(
 /* ===== 小组件进入图标网格：占 w×h 格，长按拖动换位置、换页；格子里存 'W:w1' 标记 ===== */
 const SZ={w1:[4,2],w2:[4,2],w3:[2,2],w4:[2,2],w5:[2,2]},DEFP={w1:0,w2:20,w3:28,w4:30,w5:40},MK=id=>'W:'+id,isM=x=>typeof x==='string'&&x.startsWith('W:');
 Object.keys(SZ).forEach(id=>{[N,P].forEach((o,k)=>Object.defineProperty(o,MK(id),{value:k?'M0 0':'',writable:true,configurable:true,enumerable:false}))});
-const cellsOf=(id,j)=>{const [w,h]=SZ[id],pg=Math.floor(j/20),r=Math.floor((j%20)/4),c=j%4;if(c+w>4||r+h>5)return null;const a=[];for(let y=0;y<h;y++)for(let x=0;x<w;x++)a.push(pg*20+(r+y)*4+c+x);return a};
+/* 格子编号 ↔ 页/行/列：0~59 是每页前 5 行（每页 20 格）；60 起是每页多出的行（每页 16 格，第 6~9 行） */
+const toRC=j=>{if(j<0)return null;if(j<60)return{p:Math.floor(j/20),r:Math.floor((j%20)/4),c:j%4};const k=j-60,p=Math.floor(k/16);if(p>2)return null;const m=k%16;return{p,r:5+Math.floor(m/4),c:m%4}};
+const toIdx=(p,r,c)=>r<5?p*20+r*4+c:60+p*16+(r-5)*4+c;
+const maxRows=p=>{const g=document.querySelectorAll('#home .pgs .grid')[p];let n=5;if(g)g.querySelectorAll('.slot.xs').forEach(s=>{if(s.style.display!=='none')n=Math.max(n,+s.dataset.r||0)});return Math.min(9,n)};
+const anchorOf=id=>{let a=null;S.layout.grid.forEach((x,i)=>{if(x!==MK(id))return;const q=toRC(i);if(q&&(!a||q.p<a.p||(q.p===a.p&&(q.r<a.r||(q.r===a.r&&q.c<a.c)))))a=q});return a};
+const cellsOf=(id,j,chk)=>{const [w,h]=SZ[id],q=toRC(j);if(!q)return null;if(q.c+w>4||q.r+h>(chk===false?9:Math.max(5,maxRows(q.p))))return null;const a=[];for(let y=0;y<h;y++)for(let x=0;x<w;x++)a.push(toIdx(q.p,q.r+y,q.c+x));return a};
 const putW=(id,j)=>{const L=S.layout,cs=cellsOf(id,j);if(!cs)return false;if(cs.some(i=>isM(L.grid[i])&&L.grid[i]!==MK(id)))return false;
  const old=[];L.grid.forEach((x,i)=>{if(x===MK(id))old.push(i)});const disp=cs.map(i=>L.grid[i]).filter(x=>x&&!isM(x));
  old.forEach(i=>L.grid[i]=null);cs.forEach(i=>L.grid[i]=MK(id));
  disp.forEach(a=>{let k=old.find(i=>!L.grid[i]);if(k===undefined)k=L.grid.findIndex(x=>!x);if(k>-1)L.grid[k]=a});return true};
-const ensure=()=>{const L=S.layout;while(L.grid.length<60)L.grid.push(null);let ch=0;Object.keys(DEFP).forEach(id=>{if(!L.grid.includes(MK(id))){putW(id,DEFP[id]);ch=1}});if(ch)save()};
+const ensure=()=>{const L=S.layout;while(L.grid.length<60)L.grid.push(null);let ch=0;
+ /* 一次性修复：旧版本把组件放进了看不见的格子（编号 60 以后）导致消失，这里把它们放回默认位置 */
+ if(!S.wgtX){Object.keys(SZ).forEach(id=>{if(L.grid.some((x,i)=>x===MK(id)&&i>=60)){L.grid.forEach((x,i)=>{if(x===MK(id))L.grid[i]=null});ch=1}});S.wgtX=1;ch=1}
+ /* 形状不对（缺格 / 跨页 / 超出范围）的组件，清掉重新放回默认位置 */
+ Object.keys(SZ).forEach(id=>{const ix=[];L.grid.forEach((x,i)=>{if(x===MK(id))ix.push(i)});if(!ix.length)return;
+  const a=anchorOf(id);let ok=!!a&&ix.every(i=>toRC(i));
+  if(ok){const e=cellsOf(id,toIdx(a.p,a.r,a.c),false);ok=!!e&&e.length===ix.length&&e.every(i=>ix.includes(i))}
+  if(!ok){ix.forEach(i=>L.grid[i]=null);ch=1}});
+ Object.keys(DEFP).forEach(id=>{if(!L.grid.includes(MK(id))){putW(id,DEFP[id]);ch=1}});if(ch)save()};
 const BUILD={w1,w2,w3,w4,w5};
 /* 图标拖拽遇到组件格子时忽略，避免把组件标记顶掉 */
 const tg0=window.target;window.target=function(x,y){const T=tg0(x,y);return T.k==='g'&&isM(S.layout.grid[T.i])?{}:T};
 const dr0=window.drop;window.drop=function(id,T){if(T&&T.k==='g'&&isM(S.layout.grid[T.i]))return;return dr0(id,T)};
 const slotAt=(x,y)=>{let b=1e9,s=null;document.querySelectorAll('.slot').forEach(c=>{const r=c.getBoundingClientRect();if(r.width&&r.right>0&&r.left<innerWidth){const d=Math.hypot(x-(r.left+r.width/2),y-(r.top+r.height/2));if(d<b){b=d;s=c}}});return b<80&&s?s:null};
+/* 放不下时，往上 / 往左挪到最近能放下的位置，不再让组件消失 */
+const placeW=(id,j)=>{if(putW(id,j))return true;const q=toRC(j);if(!q)return false;const [w,h]=SZ[id],R=Math.max(5,maxRows(q.p)),r=Math.max(0,Math.min(q.r,R-h)),c=Math.max(0,Math.min(q.c,4-w));return(r!==q.r||c!==q.c)&&putW(id,toIdx(q.p,r,c))};
 const attachDrag=(el,id)=>{let tm,drag=0,g,ox,oy,sx,sy,mv=0,hot,sup=0;const pgs=()=>document.querySelector('.pgs');
  const cur=e=>{g.style.left=e.clientX-ox+'px';g.style.top=e.clientY-oy+'px';const r=g.getBoundingClientRect(),s=slotAt(r.left+14,r.top+14);if(hot)hot.classList.remove('hot');hot=s;if(hot)hot.classList.add('hot')};
  el.addEventListener('pointerdown',e=>{if(e.target.closest('.w2it'))return;sx=e.clientX;sy=e.clientY;mv=0;const r=el.getBoundingClientRect();ox=e.clientX-r.left;oy=e.clientY-r.top;
   tm=setTimeout(()=>{drag=1;try{el.setPointerCapture(e.pointerId)}catch(_){}g=el.cloneNode(true);g.classList.add('wghost');g.style.cssText=`position:fixed;left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px;z-index:9999;pointer-events:none;opacity:.92;transform:scale(1.03);box-shadow:0 14px 34px rgba(0,0,0,.28)`;document.body.append(g);el.classList.add('lift');pgs().style.overflowX='hidden';navigator.vibrate&&navigator.vibrate(12);cur(e)},320)});
  el.addEventListener('pointermove',e=>{if(Math.hypot(e.clientX-sx,e.clientY-sy)>8)mv=1;if(drag)cur(e);else if(mv)clearTimeout(tm)});
  const end=ok=>{clearTimeout(tm);if(!drag)return;drag=0;sup=1;setTimeout(()=>sup=0,60);const r=g.getBoundingClientRect(),s=slotAt(r.left+14,r.top+14);g.remove();if(hot)hot.classList.remove('hot');pgs().style.overflowX='';
-  if(ok&&s){if(putW(id,+s.dataset.i))save();else toast('这里放不下')}renderHome()};
+  if(ok&&s){if(placeW(id,+s.dataset.i))save();else toast('这里放不下')}renderHome()};
  el.addEventListener('pointerup',()=>end(1));el.addEventListener('pointercancel',()=>end(0));
  el.addEventListener('touchmove',e=>{if(drag)e.preventDefault()},{passive:false});
  el.addEventListener('click',e=>{if(sup){e.stopPropagation();e.preventDefault()}},true)};
 const decorate=(g,base)=>{const L=S.layout;
  g.querySelectorAll('.slot').forEach(s=>{const i=+s.dataset.i,k=i-base;s.style.gridColumn=(k%4)+1;s.style.gridRow=Math.floor(k/4)+1;if(isM(L.grid[i])){s.innerHTML='';s.classList.add('cov')}});
- Object.keys(SZ).forEach(id=>{const a=L.grid.indexOf(MK(id));if(a<base||a>=base+20)return;const k=a-base,[w,h]=SZ[id],el=BUILD[id]();el.dataset.wid=id;el.style.gridColumn=`${k%4+1} / span ${w}`;el.style.gridRow=`${Math.floor(k/4)+1} / span ${h}`;g.append(el);attachDrag(el,id)})};
+ Object.keys(SZ).forEach(id=>{const q=anchorOf(id);if(!q||q.p!==base/20)return;const [w,h]=SZ[id],el=BUILD[id]();el.dataset.wid=id;el.style.gridColumn=`${q.c+1} / span ${w}`;el.style.gridRow=`${q.r+1} / span ${h}`;g.append(el);attachDrag(el,id)})};
 const mkGrid3=()=>{const L=S.layout,ic=id=>`<div class="ic" data-id="${id}"><div class="t" style="${S.icons[id]?`background-image:url('${S.icons[id]}')`:''}">${S.icons[id]?'':'<svg viewBox="0 0 24 24"><path d="'+P[id]+'"/></svg>'}</div><span>${N[id]}</span></div>`,g=document.createElement('div');g.className='grid';g.innerHTML=L.grid.slice(40,60).map((id,i)=>`<div class="slot" data-i="${40+i}">${id?ic(id):''}</div>`).join('');return g};
 const rh1=window.renderHome;
 window.renderHome=function(){ensure();const keep=window.__pg||0;const v=rh1.apply(this,arguments);
@@ -9930,7 +9945,7 @@ const addX=()=>{
  ['.pg1','.pg2','.pg3'].forEach((q,p)=>{const g=pgs.querySelector(q+' .grid');if(!g||g.querySelector('.slot.xs'))return;
   for(let k=0;k<EX;k++){const i=BASE+EX*p+k,id=L.grid[i],d=document.createElement('div'),r=FIRST+1+Math.floor(k/4);
    d.className='slot xs';d.dataset.i=i;d.dataset.r=r;d.style.gridColumn=(k%4)+1;d.style.gridRow=r;
-   if(id&&!(typeof id==='string'&&id.startsWith('W:')))d.innerHTML=icH(id);g.append(d);d.querySelectorAll('.ic').forEach(dragify)}});
+   if(id&&!(typeof id==='string'&&id.startsWith('W:')))d.innerHTML=icH(id);else if(id)d.classList.add('cov');g.append(d);d.querySelectorAll('.ic').forEach(dragify)}});
  fitX()};
 const rhX=window.renderHome;
 window.renderHome=function(){const L=S.layout;while(L.grid.length<BASE+EX*3)L.grid.push(null);
@@ -10270,5 +10285,104 @@ window.renderHome();
 if(banned())showBan();
 })();
 </script>
+<!-- ===== 补丁四十八：上下无空白 / 去掉底部黑条并补返回键 / 微信编辑消息弹窗上移 / 不露主屏幕（粘贴在补丁四十七之后、</body> 之前） ===== -->
+<style>
+/* 1. 上下都不留空白：html/body 只靠 inset:0 铺满（不再写死 100dvh，iOS 的 dvh 会比真实屏幕短一截） */
+html,body{height:auto!important;min-height:100%}
+#wall{top:-300px;bottom:-300px}
+/* 打开应用后，主屏幕和壁纸一起藏起来，不能点也不能滑；露出来的边缘用应用自己的底色补上 */
+body.in #home,body.in #wall{visibility:hidden;pointer-events:none}
+html:has(body.in){background:var(--xbg,#f2f2f7)!important}
+body.in{background:var(--xbg,#f2f2f7)!important}
+.app::after,.sc::after{content:"";position:absolute;left:0;right:0;top:100%;height:360px;background:var(--xbg,#f2f2f7);pointer-events:none}
+.lbx{background:#000;touch-action:none;overscroll-behavior:none}
+
+/* 2. 去掉底部黑条 */
+#hi,body.in #hi{display:none!important}
+
+/* 3. 没有返回键的应用：补一个返回键 */
+.xbk{flex:none;width:38px;height:38px;border-radius:50%;background:#fff;box-shadow:0 4px 16px rgba(0,0,0,.08);display:grid;place-items:center;padding:0;border:0;cursor:pointer;color:#111;-webkit-tap-highlight-color:transparent}
+.xbk svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.xbk:active{transform:scale(.9)}
+.xgrp{display:flex;align-items:center;gap:10px;min-width:0}
+.xrow{flex:none;display:flex;padding:12px 20px 0}
+.imh .xbk{width:36px;height:36px;color:#007aff;box-shadow:0 1px 6px rgba(0,0,0,.14)}
+.imh .xgrp{gap:8px}
+.dy-top .xbk.abs{position:absolute;left:16px;top:9px;z-index:2}
+.nav .xbk{width:34px;height:34px;box-shadow:0 2px 10px rgba(0,0,0,.08);color:#0a84ff}
+
+/* 4. 微信「编辑消息」：弹窗改成从上方弹出，输入框加高，键盘遮不住 */
+.ov:has(#et){align-items:flex-start;padding:calc(env(safe-area-inset-top) + 10px) 12px 0}
+.ov:has(#et) .sh{border-radius:24px;padding:18px 16px 16px;max-height:none;box-shadow:0 12px 40px rgba(0,0,0,.25);animation:xedin .26s cubic-bezier(.2,.8,.2,1)}
+.ov:has(#et) #et{display:block;width:100%;height:clamp(150px,30vh,240px);resize:none;line-height:1.55}
+@keyframes xedin{from{transform:translateY(-16px);opacity:0}}
+</style>
+<script>
+(()=>{
+const root=document.documentElement,body=document.body,vv=window.visualViewport;
+
+/* ===== 露出来的边缘用当前画面最底下的颜色补上 ===== */
+const bgAt=()=>{try{
+ const y=Math.max(4,(vv?vv.offsetTop+vv.height:innerHeight)-3);
+ let e=document.elementFromPoint(innerWidth/2,y);
+ while(e&&e!==root){const m=getComputedStyle(e).backgroundColor.match(/rgba?\(([^)]+)\)/);
+  if(m){const p=m[1].split(',').map(x=>parseFloat(x));if(p.length<4||p[3]>=.85)return `rgb(${p[0]},${p[1]},${p[2]})`}
+  e=e.parentElement}}catch(_){}return ''};
+let bt=0;const syncBg=()=>{bt=0;if(!body.classList.contains('in'))return;const c=bgAt();if(c)root.style.setProperty('--xbg',c)};
+const askBg=()=>{if(!bt)bt=setTimeout(syncBg,120)};
+addEventListener('resize',askBg);if(vv)vv.addEventListener('resize',askBg);
+
+/* ===== 键盘收起后，别让整页还停在「键盘模式」（iOS 偶尔收不回来，底部就会空一块） ===== */
+const isIn=e=>e&&e.matches&&e.matches('input,textarea,select,[contenteditable]');
+const unstick=()=>{if(isIn(document.activeElement))return;body.classList.remove('vvk','kb');scrollTo(0,0);root.scrollTop=0;body.scrollTop=0};
+document.addEventListener('focusout',()=>{[120,350,700].forEach(t=>setTimeout(unstick,t))});
+if(vv)vv.addEventListener('resize',()=>setTimeout(unstick,80));
+
+/* ===== 打字 / 看图时，不让下面的页面被拖动 ===== */
+document.addEventListener('touchmove',e=>{
+ if(!(body.classList.contains('kb')||body.classList.contains('vvk')||document.querySelector('.lbx')))return;
+ let n=e.target;
+ while(n&&n!==body&&n.nodeType===1){const s=getComputedStyle(n);
+  if(((s.overflowY==='auto'||s.overflowY==='scroll')&&n.scrollHeight>n.clientHeight+1)||((s.overflowX==='auto'||s.overflowX==='scroll')&&n.scrollWidth>n.clientWidth+1))return;
+  n=n.parentElement}
+ e.preventDefault()},{passive:false});
+
+/* ===== 给没有返回键的应用补返回键 ===== */
+const BK='<svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>';
+const mkBk=()=>{const b=document.createElement('button');b.type='button';b.className='xbk';b.setAttribute('aria-label','返回');b.innerHTML=BK;
+ b.onclick=e=>{e.stopPropagation();closeApp()};return b};
+const wrapWith=(first)=>{const g=document.createElement('div');g.className='xgrp';first.before(g);g.append(mkBk(),first)};
+const addBack=app=>{
+ /* iMessage 主列表：「編輯」左边 */
+ const imh=app.querySelector('#imh'),ed=imh&&imh.querySelector('#imed');
+ if(ed&&!imh.querySelector('.xbk'))wrapWith(ed);
+ /* Diary 主页 / 我的 / 私密：左上角 */
+ const dt=app.querySelector('.dy-top:not(.dy-dt)');
+ if(dt&&!dt.querySelector('.xbk')){const b=mkBk();b.classList.add('abs');dt.prepend(b)}
+ /* 提问箱：标题左边（子页面自带返回，不加） */
+ const qh=app.querySelector('#qh');
+ if(qh&&!qh.querySelector('.xbk,#qbk')){const f=qh.firstElementChild;if(f)wrapWith(f);else qh.append(mkBk())}
+ /* 应用管理：顶栏左边那个空位 */
+ const ap=app.querySelector('.appmgr-page'),nv=ap&&ap.previousElementSibling;
+ if(nv&&nv.classList.contains('nav')&&!nv.querySelector('.xbk')){const sp=nv.firstElementChild;if(sp&&sp.tagName==='SPAN'&&!sp.textContent.trim())sp.append(mkBk())}
+ /* 微信：「聊天」页自带返回，其余三页补上 */
+ const tb=app.querySelector(':scope > .tb'),pg=app.querySelector(':scope > #pg');
+ if(tb&&pg&&!app.querySelector('#bk')&&!app.querySelector(':scope > .xrow, :scope > .nav2 .xbk')){
+  const n2=app.querySelector(':scope > .nav2'),h1=n2&&n2.querySelector('h1');
+  if(h1)wrapWith(h1);else{const row=document.createElement('div');row.className='xrow';row.append(mkBk());pg.before(row)}}
+};
+let st=0;const scan=()=>{st=0;document.querySelectorAll('.app').forEach(a=>{try{addBack(a)}catch(e){console.error(e)}})};
+new MutationObserver(()=>{if(!st)st=requestAnimationFrame(scan);askBg()}).observe(body,{childList:true,subtree:true,attributes:true,attributeFilter:['class']});
+
+/* ===== 微信「编辑消息」：弹出后自动聚焦，输入框加高 ===== */
+new MutationObserver(ms=>ms.forEach(m=>m.addedNodes.forEach(n=>{
+ if(n.nodeType!==1||!n.classList||!n.classList.contains('ov'))return;
+ const t=n.querySelector('#et');if(!t)return;t.rows=8;
+ setTimeout(()=>{try{t.focus();const l=t.value.length;t.setSelectionRange(l,l)}catch(_){}},260)}))).observe(body,{childList:true,subtree:true});
+
+scan();syncBg();
+})();
+</script>
+
 </body>
 </html>
