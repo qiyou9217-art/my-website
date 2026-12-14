@@ -1567,7 +1567,7 @@ const refresh4=c=>{
 const genImg=async(c,scene)=>{
  const g=S.imgApi||{},url=(g.url||S.api.url||'').replace(/\/+$/,''),key=g.key||S.api.key;
  if(!url||!key)return toast('生图失败：未配置接口');
- const ap=String((c.bz2&&c.bz2.imgp)||'').trim(),prompt=ap?`${ap}。${scene}`:scene;
+ const ap=String((c.bz2&&c.bz2.imgp)||'').trim(),fc=String((c.bz2&&c.bz2.face)||'').trim(),prompt=[fc&&`the same person in every image, keep this face and look exactly: ${fc}`,ap,scene].filter(Boolean).join('。');
  toast((c.remark||c.name)+' 正在生成图片…');
  try{
   const res=await fetch(url+'/images/generations',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+key},body:JSON.stringify({model:g.model||'dall-e-3',prompt,n:1,size:'1024x1024'})});
@@ -1581,7 +1581,7 @@ const ai3=window.ai;
 window.ai=async function(c,hist){
  if(!(c.bz2&&c.bz2.img))return ai3(c,hist);
  const p=c.persona,ap=String(c.bz2.imgp||'').trim();
- c.persona=(p||'')+'\n【生图能力】当适合展示画面（自拍、风景、食物、场景等）时，可在回复末尾另起一行输出 [[生图:对画面的详细描述]]；不要频繁使用，大多数回复不需要。'+(ap?`你的外貌已固定为：${ap}。生图描述里只写场景、动作、表情、构图，不必重复外貌。`:'')+'\n【重要】已开启真实生图：发图只能用 [[生图:描述]]，严禁再用「【图片】描述」这种文字图片，也不要用文字去描述画面内容；发图时配一两句自然的话即可。';
+ c.persona=(p||'')+'\n【生图能力】当适合展示画面（自拍、风景、食物、场景等）时，可在回复末尾另起一行输出 [[生图:对画面的详细描述]]；不要频繁使用，大多数回复不需要。'+(ap?`你的外貌已固定为：${ap}。生图描述里只写场景、动作、表情、构图，不必重复外貌。`:'')+(c.bz2.face?'你的五官和发型已锁定，生图描述里不要写五官；但每一张都要重新设计不同的服装、动作、表情、场景和构图，不要沿用上一张的衣服和姿势。':'')+'\n【重要】已开启真实生图：发图只能用 [[生图:描述]]，严禁再用「【图片】描述」这种文字图片，也不要用文字去描述画面内容；发图时配一两句自然的话即可。';
  let t;try{t=await ai3(c,hist)}finally{c.persona=p}
  t=String(t);
  const m=t.match(/\[\[生图[:：]([\s\S]*?)\]\]/);
@@ -1641,7 +1641,8 @@ function hook(r,c,back){
    <div class="lr" id="avs"><span>头像显示</span><em>${AVL[z.avs||'all']} ∨</em></div>
    ${TG4('ts','显示时间戳','每条消息气泡下方显示发送时间',z.ts)}
    ${TG4('img','角色生图','开启后 AI 可调用生图 API，把配图发到聊天里',z.img)}
-   ${z.img?`<div class="ig4" style="padding:2px 0 12px"><textarea data-z="imgp" rows="3" placeholder="角色提示词：描述角色外貌，让每次生图都保持同一个形象，例如：黑色长发、灰蓝色眼睛、白色衬衫、清冷气质">${esc(z.imgp||'')}</textarea></div>`:''}
+   ${z.img?`<div class="ig4" style="padding:2px 0 12px"><textarea data-z="imgp" rows="3" placeholder="角色提示词：描述角色外貌，让每次生图都保持同一个形象，例如：黑色长发、灰蓝色眼睛、白色衬衫、清冷气质">${esc(z.imgp||'')}</textarea></div>
+   <div class="fc4"><div class="fh4"><b>锁脸</b>${z.faceImg?`<img src="${z.faceImg}">`:''}<span class="fb4" id="fup">${z.face?'重新上传':'上传照片'}</span>${z.face?'<span class="fb4 g" id="fclr">清除</span>':''}</div>${z.face?`<div class="ig4" style="padding:8px 0 4px"><textarea data-z="face" rows="3">${esc(z.face)}</textarea></div>`:''}</div>`:''}
   </div>
   <div class="cc"><h5>头像形状</h5><div class="shp"><div class="so${sh==='circle'?' on':''}" data-sh="circle"><i class="c"></i><span>圆形</span></div><div class="so${sh==='round'?' on':''}" data-sh="round"><i class="r"></i><span>圆角矩形</span></div></div></div>
   <div class="cc"><h5>字号与圆角</h5>
@@ -1694,6 +1695,17 @@ function hook(r,c,back){
   $1('#bgs').onclick=()=>pick(v=>{z.bg=v;mdirty=1;render()},1080);
   const rb=$1('#bgr');if(rb)rb.onclick=()=>{delete z.bg;mdirty=1;render()};
   $1('#avs').onclick=avSheet;
+   const fu=$1('#fup');if(fu)fu.onclick=()=>pick(v=>{
+    const a=S.api||{};if(!a.url||!a.key)return toast('请先在「设置」中配置 API');
+    toast('正在识别五官…');
+    shrink(v,768,async big=>{try{
+     const res=await fetch(a.url.replace(/\/+$/,'')+'/chat/completions',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+a.key},body:JSON.stringify({model:a.model||'gpt-4o-mini',messages:[{role:'user',content:[{type:'text',text:'Look at the person in this photo and describe ONLY their permanent physical appearance for an image generator, so the same person can be drawn again: apparent gender and age, face shape, eye shape and iris color, eyebrows, nose, lips, skin tone, hair color/length/style, and any fixed marks such as moles or freckles. Do NOT mention clothing, accessories, pose, action, expression, background, lighting or composition. Output one line of English comma-separated tags only.'},{type:'image_url',image_url:{url:big}}]}]})});
+     const j=await res.json();if(!res.ok)throw(j.error&&j.error.message)||res.status;
+     const t=String((j.choices&&j.choices[0]&&j.choices[0].message.content)||'').replace(/<think>[\s\S]*?<\/think>/g,'').replace(/\s+/g,' ').trim();
+     if(!t)throw'没有识别到内容';
+     shrink(v,160,th=>{z.face=t;z.faceImg=th;mdirty=1;render();toast('已锁脸')});
+    }catch(e){toast('识别失败：'+e)}})},768);
+   const fcl=$1('#fclr');if(fcl)fcl.onclick=()=>{delete z.face;delete z.faceImg;mdirty=1;render()};
   $$('[data-q]').forEach(e=>e.onchange=()=>{const k=e.dataset.q;z[k]=e.checked;mdirty=1;k==='img'?render():pv()});
   $$('[data-sh]').forEach(e=>e.onclick=()=>{z.shape=e.dataset.sh;c.bz2=c.bz2||{};c.bz2.shape=z.shape;save();render()});
   $$('[data-z]').forEach(e=>e.oninput=()=>{const k=e.dataset.z;z[k]=e.type==='range'?+e.value:e.value;mdirty=1;if(e.type==='range'){e.parentNode.querySelector('em').textContent=e.value;pv()}});
@@ -1711,7 +1723,7 @@ function hook(r,c,back){
  const save4=()=>{
   const t0=window.toast;window.toast=()=>{};try{orig()}finally{window.toast=t0}
   const o={};
-  ['fs','rd','bg','avs','shape','css','imgp'].forEach(k=>{if(z[k]!==undefined&&z[k]!==''&&z[k]!==null)o[k]=z[k]});
+  ['fs','rd','bg','avs','shape','css','imgp','face','faceImg'].forEach(k=>{if(z[k]!==undefined&&z[k]!==''&&z[k]!==null)o[k]=z[k]});
   ['ts','img','on'].forEach(k=>{if(z[k])o[k]=true});
   c.bz2=o;c.bz={};
   save();mdirty=0;toast('保存成功');window.chat(r,'wx',c,back);
@@ -3364,7 +3376,11 @@ html.desktop-custom-font,html.desktop-custom-font body,html.desktop-custom-font 
      <input id="desktop-font-size" type="range" min="12" max="24" step="1" value="${fs}">
      <span class="home-size-value" id="desktop-font-size-value">${fs}</span>
     </div>
-   </div>`;
+   </div>
+    <div class="home-style-row">
+     <div class="home-style-left"><b>小组件透明底</b></div>
+     <label class="sw"><input type="checkbox" id="desktop-wgt-clear" ${S.wgtClear?'checked':''}><i></i></label>
+    </div>`;
  }
  function iconRows(){
   return Object.keys(N).map(id=>`
@@ -3419,7 +3435,8 @@ html.desktop-custom-font,html.desktop-custom-font body,html.desktop-custom-font 
    </div></div>`;
   const q=s=>r.querySelector(s);
 
-  /* 壁纸：相册 / 链接都可以，压缩到 1600px，不再发糊 */
+  q('#desktop-wgt-clear').onchange=e=>{S.wgtClear=e.target.checked;document.body.classList.toggle('wclear',S.wgtClear);save()};
+   /* 壁纸：相册 / 链接都可以，压缩到 1600px，不再发糊 */
   q('#desktop-wall-change').onclick=()=>pick(v=>{
    S.wall=v;save();renderWall();
    const sc=q('#desktop-wall-preview-screen');if(sc)sc.style.backgroundImage=`url('${v}')`;
@@ -10381,6 +10398,140 @@ new MutationObserver(ms=>ms.forEach(m=>m.addedNodes.forEach(n=>{
  setTimeout(()=>{try{t.focus();const l=t.value.length;t.setSelectionRange(l,l)}catch(_){}},260)}))).observe(body,{childList:true,subtree:true});
 
 scan();syncBg();
+})();
+</script>
+
+<!-- ===== 补丁四十九：小组件透明底 / 模型搜索 / 密钥格式自定义 / 更新弹窗（粘贴在补丁四十八之后、</body> 之前） ===== -->
+<style>
+/* 小组件透明底 */
+body.wclear .wgt{background:transparent!important;box-shadow:none!important}
+body.wclear .w4{background:none!important}
+body.wclear .w4b,body.wclear .w4c{background:transparent!important}
+body.wclear .w1p{background:rgba(255,255,255,.4)!important}
+.home-style-row .sw{margin-left:auto}
+
+/* 模型搜索 */
+.msb,.xkf{flex:1;min-width:0;text-align:right;background:none;border:0;font-size:15px;color:#111;padding:8px 0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer;font-family:inherit}
+.msb::after{content:" ∨";color:#999}
+.xkf{color:#555;font-size:14px}
+.ov.xpick{align-items:flex-start;padding:calc(env(safe-area-inset-top) + 10px) 12px 0}
+.ov.xpick .sh{display:flex;flex-direction:column;border-radius:24px;padding:16px 14px 14px;max-height:calc(var(--vvh,100dvh) - 24px - env(safe-area-inset-top));box-shadow:0 12px 40px rgba(0,0,0,.25);animation:xedin .26s cubic-bezier(.2,.8,.2,1)}
+.xpick h3{margin:0 0 10px;font-size:17px}
+.xpick .msi,.xpick .kfi{width:100%;box-sizing:border-box;height:42px;border:0;border-radius:12px;background:#f2f2f7;padding:0 14px;font-size:15px;outline:none;margin-bottom:8px;color:#111}
+.xpick .mcn{font-size:12px;color:#999;margin:0 2px 6px}
+.xpick .mls{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;max-height:min(46vh,380px)}
+.xpick .mit{padding:12px 6px;border-bottom:1px solid #f0f0f0;font-size:15px;display:flex;justify-content:space-between;gap:8px;cursor:pointer;word-break:break-all}
+.xpick .mit i{font-style:normal;color:#000;flex:none}
+.xpick .mit:active{background:#f6f6f8}
+.xpick .mit.mm{color:#666}
+.xpick .mem{text-align:center;color:#999;padding:24px 0;font-size:14px}
+.xpick .kfc{display:flex;gap:6px;flex-wrap:wrap;margin:2px 0 10px}
+.xpick .kfc u{text-decoration:none;font-size:13px;padding:6px 11px;border-radius:999px;background:#f2f2f7;color:#333;cursor:pointer}
+.xpick .kfp{font-size:12px;color:#888;margin:0 2px 10px;word-break:break-all}
+.xpick .kfb{display:flex;gap:10px}
+.xpick .kfb button{flex:1;height:44px;border:0;border-radius:12px;font-size:15px;background:#e5e5ea;color:#111}
+.xpick .kfb button.ok{background:#0a84ff;color:#fff}
+
+/* 锁脸 */
+.fc4{padding:0 0 10px}
+.fh4{display:flex;align-items:center;gap:10px}.fh4 b{font-size:16px;margin-right:auto}
+.fh4 img{width:38px;height:38px;border-radius:50%;object-fit:cover}
+.fb4{font-size:13px;padding:7px 13px;border-radius:999px;background:#111;color:#fff;cursor:pointer}.fb4.g{background:#f2f2f7;color:#333}
+/* 更新弹窗 */
+.updp{position:fixed;inset:0;z-index:300;background:rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center;padding:24px;animation:updf .25s ease}
+.updc{width:100%;max-width:360px;max-height:80%;display:flex;flex-direction:column;background:#fff;border-radius:28px;padding:22px 20px 18px;box-shadow:0 20px 60px rgba(0,0,0,.25);animation:updu .32s cubic-bezier(.2,.8,.2,1);color:#111}
+.updc h2{margin:0;font-size:21px;text-align:center}
+.updc .ud{text-align:center;font-size:13px;color:#999;margin:4px 0 14px}
+.updc .ub{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain}
+.updc h4{margin:12px 0 6px;font-size:14px;color:#888;font-weight:600}
+.updc li{font-size:14.5px;line-height:1.55;margin:0 0 5px;list-style:none;padding-left:16px;position:relative}
+.updc li::before{content:"";position:absolute;left:3px;top:.62em;width:5px;height:5px;border-radius:50%;background:#111}
+.updc ul{margin:0;padding:0}
+.updc button{margin-top:16px;height:46px;border:0;border-radius:14px;background:#111;color:#fff;font-size:16px;flex:none}
+@keyframes updf{from{opacity:0}}
+@keyframes updu{from{transform:translateY(18px) scale(.97);opacity:0}}
+</style>
+<script>
+(()=>{
+const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const body=document.body;
+
+/* ===== 小组件透明底 ===== */
+body.classList.toggle('wclear',!!S.wgtClear);
+
+/* ===== 密钥格式：改请求头的名称和内容，{key} 会换成你的密钥 ===== */
+const DF={h:'Authorization',f:'Bearer {key}'};
+const getF=k=>{S.keyFmt=S.keyFmt||{};return{...DF,...(S.keyFmt[k]||{})}};
+const f1=window.fetch.bind(window);
+window.fetch=function(u,o){
+ try{
+  if(typeof u==='string'&&u.includes('{key}')){const k=(S.api&&S.api.key)||'';u=u.replace(/\{key\}/g,encodeURIComponent(k))}
+  const H=o&&o.headers;
+  if(H&&!(H instanceof Headers)&&typeof H.Authorization==='string'&&H.Authorization.startsWith('Bearer ')){
+   const key=H.Authorization.slice(7),img=/\/images\/|image\.novelai/.test(String(u))||(S.imgApi&&S.imgApi.key===key&&(!S.api||S.api.key!==key));
+   const F=getF(img?'img':'txt');
+   if(F.h!==DF.h||F.f!==DF.f){const n={...H};delete n.Authorization;if(F.h)n[F.h]=F.f.replace(/\{key\}/g,key);o={...o,headers:n}}
+  }
+ }catch(e){}
+ return f1(u,o)};
+
+/* 通用：顶部弹出的小面板 */
+const panel=(root,html)=>{const o=document.createElement('div');o.className='ov xpick';o.innerHTML=`<div class="sh">${html}</div>`;root.append(o);o.onclick=e=>{if(e.target===o)o.remove()};return o};
+
+const kfLabel=k=>{const F=getF(k);return F.h?`${F.h}: ${F.f}`:'无请求头'};
+const kfSheet=(root,k,lab)=>{
+ const F=getF(k);
+ const o=panel(root,`<h3>密钥格式</h3><div class="kfc"><u data-p="Authorization|Bearer {key}">Bearer</u><u data-p="Authorization|{key}">直接填密钥</u><u data-p="x-api-key|{key}">x-api-key</u><u data-p="api-key|{key}">api-key</u><u data-p="x-goog-api-key|{key}">goog</u></div><input class="kfi" id="kh" placeholder="请求头名称" value="${esc(F.h)}"><input class="kfi" id="kf" placeholder="内容，用 {key} 代表密钥" value="${esc(F.f)}"><div class="kfp" id="kp"></div><div class="kfb"><button id="kr">恢复默认</button><button class="ok" id="ks">保存</button></div>`);
+ const h=o.querySelector('#kh'),f=o.querySelector('#kf'),p=o.querySelector('#kp');
+ const pv=()=>{p.textContent=(h.value.trim()||'Authorization')+': '+(f.value||'{key}').replace(/\{key\}/g,'sk-xxxxxxxx')};pv();
+ h.oninput=f.oninput=pv;
+ o.querySelectorAll('[data-p]').forEach(u=>u.onclick=()=>{const [a,b]=u.dataset.p.split('|');h.value=a;f.value=b;pv()});
+ o.querySelector('#kr').onclick=()=>{h.value=DF.h;f.value=DF.f;pv()};
+ o.querySelector('#ks').onclick=()=>{S.keyFmt=S.keyFmt||{};S.keyFmt[k]={h:h.value.trim(),f:f.value.trim()||'{key}'};save();lab.textContent=kfLabel(k);o.remove();toast('已保存')};
+};
+
+/* ===== 模型搜索：输入几个字就能筛，不用打全 ===== */
+const pickSheet=(root,s,after)=>{
+ const all=[...s.options].filter(x=>x.value&&x.value!=='__manual').map(x=>x.value),cur=s.value;
+ const o=panel(root,`<h3>选择模型</h3><input class="msi" placeholder="搜索，例如 2.5" autocomplete="off" autocapitalize="off" spellcheck="false"><div class="mcn"></div><div class="mls"></div>`);
+ const inp=o.querySelector('.msi'),ls=o.querySelector('.mls'),cn=o.querySelector('.mcn');
+ const draw=()=>{
+  const ts=inp.value.toLowerCase().split(/\s+/).filter(Boolean),L=all.filter(m=>ts.every(t=>m.toLowerCase().includes(t)));
+  cn.textContent=all.length?`${L.length} / ${all.length}`:'';
+  ls.innerHTML=(L.length?L.map(m=>`<div class="mit" data-m="${esc(m)}"><span>${esc(m)}</span>${m===cur?'<i>✓</i>':''}</div>`).join(''):`<div class="mem">${all.length?'没有匹配的模型':'还没有模型，先点「拉取模型」'}</div>`)+'<div class="mit mm" data-man="1">✎ 手动输入模型名</div>';
+  ls.querySelectorAll('[data-m]').forEach(e=>e.onclick=()=>{s.value=e.dataset.m;s.dispatchEvent(new Event('change',{bubbles:true}));after();o.remove()});
+  ls.querySelector('[data-man]').onclick=()=>{o.remove();const prev=s.value;s.value='__manual';s.dispatchEvent(new Event('change',{bubbles:true}));if(document.body.contains(s)&&s.value==='__manual'){s.value=prev;after()}}};
+ inp.oninput=draw;draw();setTimeout(()=>inp.focus(),240)};
+
+const enhance=()=>{
+ document.querySelectorAll('select[data-m],select[data-imod]').forEach(s=>{
+  if(s.dataset.xs)return;s.dataset.xs=1;s.style.display='none';
+  const b=document.createElement('button');b.type='button';b.className='msb';
+  const lab=()=>{const op=s.options[s.selectedIndex];b.textContent=op&&op.value&&op.value!=='__manual'?op.textContent:'点击选择 / 搜索模型'};lab();
+  b.onclick=()=>pickSheet(s.closest('.app')||document.body,s,lab);
+  s.after(b)});
+ [['input[data-k="key"]','txt'],['input[data-i="key"]','img']].forEach(([sel,k])=>{
+  const i=document.querySelector(sel),row=i&&i.closest('.sr7');if(!row||row.dataset.xk)return;row.dataset.xk=1;
+  const n=document.createElement('div');n.className='sr7';n.innerHTML='<span>密钥格式</span>';
+  const b=document.createElement('button');b.type='button';b.className='xkf';b.textContent=kfLabel(k);
+  b.onclick=()=>kfSheet(row.closest('.app')||document.body,k,b);n.append(b);row.after(n)});
+};
+let et=0;new MutationObserver(()=>{if(!et)et=requestAnimationFrame(()=>{et=0;enhance()})}).observe(body,{childList:true,subtree:true});
+
+/* ===== 更新弹窗：开屏动画结束后弹出，每个版本只弹一次 ===== */
+const VER='2026-12-14',U={
+ date:'2026年12月14日',
+ fix:['修复 iOS 上下出现空白的问题，各浏览器都能铺满屏幕','修复小组件拖到别的位置后消失的问题，丢失的组件会自动找回','去掉底部黑条，iMessage、Diary、提问箱、应用管理、微信列表/动态/我的页面补上返回键','微信编辑消息的弹窗改为顶部弹出，输入框加高，不会被键盘挡住','打开应用、打字、看图时不再露出主屏幕，也不会滑动到下面的页面'],
+ add:['应用管理新增「小组件透明底」开关，开启后主屏幕所有小组件变成透明底','设置里拉取模型后可直接搜索，输入关键字（如 2.5）就列出相关模型','API 密钥格式可以自定义（请求头名称和内容）','微信角色生图新增「锁脸」：上传照片后按五官和发型生图，服装和动作每次都不一样']};
+const showUpd=()=>{
+ if(localStorage.getItem('upd_seen')===VER)return;
+ const o=document.createElement('div');o.className='updp';
+ o.innerHTML=`<div class="updc"><h2>更新</h2><div class="ud">${U.date}</div><div class="ub"><h4>本次修复</h4><ul>${U.fix.map(x=>`<li>${x}</li>`).join('')}</ul><h4>新增功能</h4><ul>${U.add.map(x=>`<li>${x}</li>`).join('')}</ul></div><button>知道了</button></div>`;
+ const close=()=>{try{localStorage.setItem('upd_seen',VER)}catch(e){}o.remove()};
+ o.querySelector('button').onclick=close;o.onclick=e=>{if(e.target===o)close()};
+ document.body.append(o)};
+const w=setInterval(()=>{if(!document.getElementById('celsp')){clearInterval(w);setTimeout(showUpd,400)}},200);
+enhance();
 })();
 </script>
 
