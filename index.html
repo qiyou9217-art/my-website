@@ -1330,7 +1330,7 @@ function settingsPage(r,c,back){
  const setView=()=>`
  <div class="cc"><div class="pr"><div class="av2" id="a1" style="background-image:url('${d.avatar||DEF}')"></div><div class="fs">${F('名字','name','对方名字')}${F('备注名','remark','输入对方备注')}</div></div></div>
  <div class="cc"><input data-k="sign" placeholder="这里填对方个签" value="${esc(d.sign)}"><textarea data-k="persona" rows="7" placeholder="这里是人物设定">${esc(d.persona)}</textarea></div>
- <div class="cc np">${LR('rwb','关联世界书',d.wbSel.length?`已选 ${d.wbSel.length} 项`:'全部')}${LR('rsk','关联表情包',d.stk.length?`已选 ${d.stk.length} 组`:'未选择')}</div>
+ <div class="cc np">${LR('rwb','关联世界书',(n=>n?`已选 ${n} 项`:'全部')(new Set([...d.wbSel,...S.wb.flatMap(b=>b.items.map((it,i)=>it.glob?b.id+':'+i:null)).filter(Boolean)]).size))}${LR('rsk','关联表情包',d.stk.length?`已选 ${d.stk.length} 组`:'未选择')}</div>
  <div class="cc"><div class="pr"><div class="av2" id="a2" style="background-image:url('${d.myAv||DEF}')"></div><div class="fs">${F('我的名字','myName','我在该聊天中的名称')}${F('备注名','myRemark','对方对我的称呼')}</div></div><textarea data-k="myPersona" rows="5" placeholder="我的设定">${esc(d.myPersona)}</textarea></div>
   <div class="cc np">${TG('autoAv','识别头像','我换头像后，自动截取边角做情头',d.autoAv)}${LR('avid','立即识别并换上','')}${c.avBak!=null?LR('avrs','恢复原头像',''):''}</div>
  <div class="cc np"><div class="tg"><div><b>记忆条数</b><small>AI 记忆的上下文条数</small></div><input class="nm" type="number" min="1" inputmode="numeric" data-k="mem" value="${esc(d.mem)}"></div>
@@ -1369,7 +1369,7 @@ function settingsPage(r,c,back){
   o.addEventListener('click',e=>{if(e.target===o)view()})};
  const ckrRow=(v,on,t)=>`<div class="ckr${on?' on':''}" data-v="${esc(v)}"><i></i><span>${esc(t)}</span></div>`;
 const ckrBind=o=>{o.querySelectorAll('.ckr').forEach(e=>e.onclick=()=>e.classList.toggle('on'));return o};
-const wbSheet=()=>ckrBind(modal(r,'关联世界书',(S.wb.length?S.wb.map(b=>`<h4>📁 ${esc(b.name)}</h4>${b.items.map((it,i)=>ckrRow(b.id+':'+i,d.wbSel.includes(b.id+':'+i),it.t||'（未命名条目）')).join('')||'<p class="tip">这本世界书还没有条目</p>'}`).join(''):'<p class="tip">还没有世界书，请先到「世界书」应用里创建。</p>')+'<p class="tip" style="font-size:12px">勾选使用世界书条目</p>',o=>{d.wbSel=[...o.querySelectorAll('.ckr.on')].map(x=>x.dataset.v);dirty=1;view()}));
+const wbSheet=()=>ckrBind(modal(r,'关联世界书',(S.wb.length?S.wb.map(b=>`<h4>📁 ${esc(b.name)}</h4>${b.items.map((it,i)=>ckrRow(b.id+':'+i,d.wbSel.includes(b.id+':'+i)||!!it.glob,it.t||'（未命名条目）')).join('')||'<p class="tip">这本世界书还没有条目</p>'}`).join(''):'<p class="tip">还没有世界书，请先到「世界书」应用里创建。</p>')+'<p class="tip" style="font-size:12px">勾选使用世界书条目</p>',o=>{d.wbSel=[...o.querySelectorAll('.ckr.on')].map(x=>x.dataset.v);dirty=1;view()}));
 const skSheet=()=>{const G=(S.sk5&&S.sk5.groups)||[];ckrBind(modal(r,'关联表情包',G.length?G.map(g=>ckrRow(g.id,d.stk.includes(g.id),g.name)).join('')+'<p class="tip" style="font-size:12px">勾选的分组里的表情包，对方才会使用；一个都不勾，对方就不使用表情包。</p>':'<p class="tip">还没有表情包。先在聊天里点笑脸键，用右上角齿轮添加表情包。</p>',o=>{d.stk=[...o.querySelectorAll('.ckr.on')].map(x=>x.dataset.v);dirty=1;view()}))};
  const recSheet=()=>{
   const L=S.contacts.filter(x=>x.id!==c.id);
@@ -10121,12 +10121,12 @@ window.__relPage=(r,c,onClose)=>{
   <div class="cc"><h5>${rl?'更换关系':'选择关系'}</h5>
   <div class="rch">${KEYS.map(k=>`<div class="rc2${sel.includes(k)?' on':''}" data-k="${k}">${k}</div>`).join('')}</div>
   <button class="btn" id="rsd" ${sel.length&&!pend?'':'disabled'}>${pend?'等待对方回应中':'发送邀请'+(sel.length?'（'+sel.length+'）':'')}</button></div>
-  ${rl?`<div class="cc np"><div class="lr dg" id="rrs"><span>删除记录（进度重新开始）</span></div><div class="lr dg" id="rub"><span>解除关系</span></div></div>`:''}</div>`;
+  ${rl?`<div class="cc np"><div class="lr dg" id="rrs"><span>删除关系（重置进度）</span></div><div class="lr dg" id="rub"><span>解除关系</span></div></div>`:''}</div>`;
   o.querySelector('#rx').onclick=()=>{RP=null;o.remove();onClose&&onClose()};
   o.querySelectorAll('.rc2').forEach(e=>e.onclick=()=>{const k=e.dataset.k;sel=sel.includes(k)?sel.filter(x=>x!==k):[...sel,k];draw()});
   const sd=o.querySelector('#rsd');if(sd)sd.onclick=()=>{if(!sel.length||pend)return;sendInv(c,[...sel]);sel=[];draw()};
-  const rs=o.querySelector('#rrs');if(rs)rs.onclick=()=>{if(confirm('删除当前的聊天条数、相伴天数和已点亮的图标，进度重新开始？关系保留。')){const x=c.rel;x.n=0;x.dd=[];x.lv=0;x.last=cnt(c);save();draw()}};
-  const ub=o.querySelector('#rub');if(ub)ub.onclick=()=>{if(confirm('解除后图标和进度都会清空，再次绑定需要重新点亮，确定吗？')){delete c.rel;save();draw()}};
+  const rs=o.querySelector('#rrs');if(rs)rs.onclick=()=>{if(confirm('重置当前的聊天条数、相伴天数和已点亮的图标，进度重新开始？关系保留。')){const x=c.rel;x.n=0;x.dd=[];x.lv=0;x.last=cnt(c);save();draw()}};
+  const ub=o.querySelector('#rub');if(ub)ub.onclick=()=>{if(confirm('解除后就像从没绑定过：图标、进度和聊天里的邀请卡都会清除，确定吗？')){delete c.rel;const H=S.chats['wx'+c.id];if(H)S.chats['wx'+c.id]=H.filter(m=>!m.inv);save();draw();if(window.refreshChat)try{refreshChat(c)}catch(e){}}};
  };
  r.append(o);RP={o,c,draw};draw()};
 
@@ -10412,7 +10412,7 @@ body.wclear .w1p{background:rgba(255,255,255,.4)!important}
 
 /* 模型搜索 */
 .msb,.xkf{flex:1;min-width:0;text-align:right;background:none;border:0;font-size:15px;color:#111;padding:8px 0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer;font-family:inherit}
-.msb::after{content:" ∨";color:#999}
+.msb::after{content:"";display:inline-block;width:7px;height:7px;margin:0 3px 3px 10px;border-right:1.8px solid #8e8e93;border-bottom:1.8px solid #8e8e93;transform:rotate(45deg);vertical-align:middle}
 .xkf{color:#555;font-size:14px}
 .ov.xpick{align-items:flex-start;padding:calc(env(safe-area-inset-top) + 10px) 12px 0}
 .ov.xpick .sh{display:flex;flex-direction:column;border-radius:24px;padding:16px 14px 14px;max-height:calc(var(--vvh,100dvh) - 24px - env(safe-area-inset-top));box-shadow:0 12px 40px rgba(0,0,0,.25);animation:xedin .26s cubic-bezier(.2,.8,.2,1)}
@@ -10519,19 +10519,140 @@ const enhance=()=>{
 let et=0;new MutationObserver(()=>{if(!et)et=requestAnimationFrame(()=>{et=0;enhance()})}).observe(body,{childList:true,subtree:true});
 
 /* ===== 更新弹窗：开屏动画结束后弹出，每个版本只弹一次 ===== */
-const VER='2026-12-14',U={
- date:'2026年12月14日',
- fix:['修复 iOS 上下出现空白的问题，各浏览器都能铺满屏幕','修复小组件拖到别的位置后消失的问题，丢失的组件会自动找回','去掉底部黑条，iMessage、Diary、提问箱、应用管理、微信列表/动态/我的页面补上返回键','微信编辑消息的弹窗改为顶部弹出，输入框加高，不会被键盘挡住','打开应用、打字、看图时不再露出主屏幕，也不会滑动到下面的页面'],
- add:['应用管理新增「小组件透明底」开关，开启后主屏幕所有小组件变成透明底','设置里拉取模型后可直接搜索，输入关键字（如 2.5）就列出相关模型','API 密钥格式可以自定义（请求头名称和内容）','微信角色生图新增「锁脸」：上传照片后按五官和发型生图，服装和动作每次都不一样']};
+const VER='2026-12-15c',U={
+ date:'2026年12月15日',
+ fix:['世界书勾选','底部空白，底栏整体降低','手机横屏问题','壁纸被放大，已改成按屏幕大小算尺寸','微信消息不会顶跑','表情包正常显示尺寸','亲密关系删除后重置'],
+ add:['查看历史心声']};
 const showUpd=()=>{
  if(localStorage.getItem('upd_seen')===VER)return;
  const o=document.createElement('div');o.className='updp';
- o.innerHTML=`<div class="updc"><h2>更新</h2><div class="ud">${U.date}</div><div class="ub"><h4>本次修复</h4><ul>${U.fix.map(x=>`<li>${x}</li>`).join('')}</ul><h4>新增功能</h4><ul>${U.add.map(x=>`<li>${x}</li>`).join('')}</ul></div><button>知道了</button></div>`;
+ o.innerHTML=`<div class="updc"><h2>更新</h2><div class="ud">${U.date}</div><div class="ub">${U.fix.length?`<h4>本次修复</h4><ul>${U.fix.map(x=>`<li>${x}</li>`).join('')}</ul>`:''}${U.add.length?`<h4>新增功能</h4><ul>${U.add.map(x=>`<li>${x}</li>`).join('')}</ul>`:''}</div><button>知道了</button></div>`;
  const close=()=>{try{localStorage.setItem('upd_seen',VER)}catch(e){}o.remove()};
  o.querySelector('button').onclick=close;o.onclick=e=>{if(e.target===o)close()};
  document.body.append(o)};
 const w=setInterval(()=>{if(!document.getElementById('celsp')){clearInterval(w);setTimeout(showUpd,400)}},200);
 enhance();
+})();
+</script>
+
+<!-- ===== 补丁五十：底栏降低 / 横屏提示 / 壁纸不放大 / 微信发完消息贴底 / 表情包完整显示（粘贴在补丁四十九之后、</body> 之前） ===== -->
+<style>
+/* 1. 去掉黑条后，底部各种悬浮栏、输入栏不用再垫那么高 */
+.sv2{bottom:calc(env(safe-area-inset-bottom) + 10px)}
+.tb{bottom:calc(env(safe-area-inset-bottom) + 12px)}
+.bar,.ib,.mbar,.scb,.cl-ib,.of-bar{padding-bottom:calc(env(safe-area-inset-bottom) + 10px)}
+.dy-bar,.qa-bar,.cl-bar,.ps-bar,.lx-dk{bottom:calc(env(safe-area-inset-bottom) + 10px)}
+.imbar{bottom:calc(env(safe-area-inset-bottom) + 12px)}
+.imcf{padding-bottom:calc(env(safe-area-inset-bottom) + 10px)}
+.imeb{padding-bottom:calc(env(safe-area-inset-bottom) + 14px)}
+.imfsd{bottom:calc(env(safe-area-inset-bottom) + 14px)}
+.imfp{bottom:calc(env(safe-area-inset-bottom) + 70px)}
+.caps{bottom:calc(env(safe-area-inset-bottom) + 80px)}
+.lx-st{padding-bottom:calc(env(safe-area-inset-bottom) + 34px)}
+.fl{margin-bottom:calc(env(safe-area-inset-bottom) + 96px)}
+.feed,.scr{padding-bottom:calc(env(safe-area-inset-bottom) + 96px)}
+#sbd{padding-bottom:calc(env(safe-area-inset-bottom) + 104px)!important}
+.cl-bd,.qa-bd{padding-bottom:calc(env(safe-area-inset-bottom) + 104px)}
+.imsc{padding-bottom:calc(env(safe-area-inset-bottom) + 114px)}
+.imcl{padding-bottom:calc(env(safe-area-inset-bottom) + 84px)}
+/* iOS 添加到主屏幕后铺满整个屏幕高度 */
+html.xfull:not(:has(body.vvk)) .app,html.xfull:not(:has(body.vvk)) .sc,html.xfull:not(:has(body.vvk)) #home{bottom:auto!important;height:var(--fh)!important}
+
+/* 2. 横屏提示 */
+#xrot{display:none;position:fixed;inset:0;z-index:99999;flex-direction:column;align-items:center;justify-content:center;gap:16px;background:#f2f2f7;color:#111;font-size:17px;font-weight:600}
+#xrot svg{width:54px;height:54px;fill:none;stroke:#111;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;animation:xrt 2.4s ease-in-out infinite}
+@keyframes xrt{0%,20%{transform:rotate(90deg)}60%,100%{transform:rotate(0)}}
+@media (orientation:landscape) and (max-height:520px) and (pointer:coarse){#xrot{display:flex}}
+
+/* 3. 表情包完整显示，不裁切 */
+#cd .mb.bare img.stk{width:110px;height:110px;object-fit:contain!important;border-radius:0;background:none}
+.th5 img{object-fit:contain!important}
+</style>
+<div id="xrot"><svg viewBox="0 0 24 24"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/></svg><span>请竖屏使用</span></div>
+<script>
+(()=>{
+const root=document.documentElement,body=document.body;
+
+/* ===== 横屏：能锁竖屏就锁，锁不了就显示提示 ===== */
+let lk=0;addEventListener('pointerdown',()=>{if(lk)return;lk=1;try{screen.orientation&&screen.orientation.lock&&screen.orientation.lock('portrait').catch(()=>{})}catch(e){}},{once:true,capture:true});
+
+/* ===== iOS 添加到主屏幕：用屏幕真实高度，底部不留空 ===== */
+const stand=!!navigator.standalone;
+const fit=()=>{if(!stand)return;const land=innerWidth>innerHeight,sh=land?Math.min(screen.width,screen.height):Math.max(screen.width,screen.height);
+ const h=Math.max(innerHeight,Math.min(sh,innerHeight+120));root.style.setProperty('--fh',h+'px');root.classList.add('xfull')};
+fit();addEventListener('resize',fit);addEventListener('orientationchange',()=>setTimeout(fit,200));
+
+/* ===== 壁纸：按屏幕大小铺满，不再被放大 ===== */
+const cache={};
+const fitWall=()=>{const w=document.getElementById('wall');if(!w)return;
+ if(!S.wall){w.style.backgroundSize='';w.style.backgroundRepeat='';return}
+ const go=d=>{const W=innerWidth,H=Math.max(innerHeight,root.clientHeight),k=Math.max(W/d[0],(H+40)/d[1]);
+  w.style.backgroundSize=`${d[0]*k}px ${d[1]*k}px`;w.style.backgroundRepeat='no-repeat';w.style.backgroundPosition='center'};
+ const key=S.wall.length+S.wall.slice(0,60)+S.wall.slice(-40);
+ if(cache.k===key&&cache.d)return go(cache.d);
+ const im=new Image();im.onload=()=>{cache.k=key;cache.d=[im.naturalWidth,im.naturalHeight];go(cache.d)};im.src=S.wall};
+const rw0=window.renderWall;window.renderWall=function(){const r=rw0.apply(this,arguments);fitWall();return r};
+let wt=0;addEventListener('resize',()=>{clearTimeout(wt);wt=setTimeout(fitWall,150)});
+fitWall();
+
+/* ===== 微信：发出 / 收到新消息后一直贴在最新一条 ===== */
+const stick=ml=>{if(ml.dataset.xst)return;ml.dataset.xst=1;
+ let until=0,n=ml.querySelectorAll('.rw').length;const go=()=>{ml.scrollTop=ml.scrollHeight};
+ const burst=()=>{until=Date.now()+1300;go();requestAnimationFrame(go);[60,150,300,600,1000].forEach(t=>setTimeout(()=>{if(Date.now()<until)go()},t))};
+ new MutationObserver(()=>{const m=ml.querySelectorAll('.rw').length;if(m>n)burst();n=m}).observe(ml,{childList:true});
+ if(window.ResizeObserver)new ResizeObserver(()=>{if(Date.now()<until)go()}).observe(ml);
+ ml.addEventListener('load',()=>{if(Date.now()<until)go()},true)};
+const scanML=()=>document.querySelectorAll('.app #ml').forEach(stick);
+let st=0;new MutationObserver(()=>{if(!st)st=requestAnimationFrame(()=>{st=0;scanML()})}).observe(body,{childList:true,subtree:true});
+scanML();
+})();
+</script>
+
+<!-- ===== 补丁五十一：微信心声历史记录（粘贴在补丁五十之后、</body> 之前） ===== -->
+<style>
+.vx-pg{display:flex;align-items:center;justify-content:center;gap:18px;margin-top:12px}
+.vx-pg span{font-size:13px;color:#8e8e93;min-width:54px;text-align:center}
+.vx-pg button{width:34px;height:34px;border-radius:50%;background:#f2f2f7;color:#1c1c1e;display:grid;place-items:center;border:0;padding:0;cursor:pointer}
+.vx-pg button svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.vx-pg button:disabled{opacity:.3}
+</style>
+<script>
+(()=>{
+/* ===== 每条新心声都记进历史（最多 500 条） ===== */
+const syncV=c=>{if(!c||!c.voice||!c.voice.text)return;const h=c.voiceH=c.voiceH||[],l=h[h.length-1];
+ if(!l||l.t!==c.voice.t||l.text!==c.voice.text){h.push({text:c.voice.text,t:c.voice.t});if(h.length>500)h.splice(0,h.length-500)}};
+const scan=()=>{try{let ch=0;(S.contacts||[]).forEach(c=>{const n=(c.voiceH||[]).length;syncV(c);if((c.voiceH||[]).length!==n)ch=1});if(ch)save()}catch(e){}};
+scan();setInterval(scan,1000);document.addEventListener('visibilitychange',scan);
+
+/* ===== 心声面板：左右箭头 / 左右滑动翻看历史 ===== */
+const AR=d=>`<svg viewBox="0 0 24 24"><path d="${d}"/></svg>`;
+const p2=n=>String(n).padStart(2,'0');
+const enhance=(o,c)=>{
+ const box=o.querySelector('.vx-box');if(!box||box.querySelector('.vx-pg'))return;
+ syncV(c);const H=c.voiceH||[];if(!H.length)return;
+ let i=H.length-1;
+ const tx=box.querySelector('.vx-tx'),cl=box.querySelector('.vx-cl');
+ let tm=box.querySelector('.vx-tm');if(!tm){tm=document.createElement('div');tm.className='vx-tm';tx.after(tm)}
+ const pg=document.createElement('div');pg.className='vx-pg';
+ pg.innerHTML=`<button class="vp" aria-label="更早">${AR('M15 5l-7 7 7 7')}</button><span></span><button class="vn" aria-label="更新">${AR('M9 5l7 7-7 7')}</button>`;
+ cl.before(pg);
+ const bp=pg.querySelector('.vp'),bn=pg.querySelector('.vn'),sp=pg.querySelector('span');
+ const show=()=>{const v=H[i],d=new Date(v.t);tx.textContent=v.text;tx.scrollTop=0;tm.textContent=`${d.getFullYear()}-${p2(d.getMonth()+1)}-${p2(d.getDate())} ${p2(d.getHours())}:${p2(d.getMinutes())}`;
+  sp.textContent=`${i+1} / ${H.length}`;bp.disabled=i<=0;bn.disabled=i>=H.length-1};
+ bp.onclick=()=>{if(i>0){i--;show()}};bn.onclick=()=>{if(i<H.length-1){i++;show()}};
+ let x0=null,y0=0;
+ box.addEventListener('touchstart',e=>{const t=e.touches[0];x0=t.clientX;y0=t.clientY},{passive:true});
+ box.addEventListener('touchend',e=>{if(x0===null)return;const t=e.changedTouches[0],dx=t.clientX-x0,dy=t.clientY-y0;x0=null;
+  if(Math.abs(dx)>45&&Math.abs(dx)>Math.abs(dy)*1.5){if(dx>0)bp.click();else bn.click()}},{passive:true});
+ show()};
+const w0=window.wxVoice;
+window.wxVoice=function(r,c){
+ const had=r.querySelector('.vx-ov');const res=w0.apply(this,arguments);
+ if(had)return res;
+ const o=r.querySelector('.vx-ov');if(!o)return res;
+ enhance(o,c);
+ new MutationObserver(()=>enhance(o,c)).observe(o,{childList:true,subtree:true});
+ return res};
 })();
 </script>
 
