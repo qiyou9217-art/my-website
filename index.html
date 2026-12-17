@@ -9842,6 +9842,7 @@ setInterval(tick,15000);setTimeout(tick,4000);
 .of-st input[type=text],.of-st textarea{background:#f1f1f3;box-shadow:none;margin:0;font-size:16px;border-radius:12px;padding:11px 12px}
 .of-st textarea{resize:none;line-height:1.5}
 .of-st textarea.of-cs{font-family:ui-monospace,Menlo,monospace;font-size:13px}
+.of-rw .of-wn{width:78px;height:34px;border-radius:10px;border:0;background:#f1f1f3;text-align:center;font-size:15px;margin:0 0 0 8px;padding:0;flex:none}
 .of-fo{display:none;margin-top:12px}
 .of-fo.on{display:block}
 .of-fo .of-fr{display:flex;gap:8px}
@@ -9852,7 +9853,7 @@ setInterval(tick,15000);setTimeout(tick,4000);
 <script>
 (()=>{
 const W=window;
-const DEFS={words:300,style:'',pa:1,pb:2,css:'',fm:'global',fu:'',fn:'',fs:15};
+const DEFS={words:300,keep:1,style:'',pa:1,pb:2,css:'',fm:'global',fu:'',fn:'',fs:15};
 const cfg=()=>(S.off=Object.assign({},DEFS,S.off&&typeof S.off==='object'?S.off:{}));
 const POV=['','第一人称','第二人称','第三人称'];
 const pr=(n,name)=>n===1?'“我”':n===2?'“你”':'“他/她”或名字「'+name+'」';
@@ -9905,7 +9906,8 @@ const settings=onChange=>{
  const seg=(k,arr)=>`<div class="of-sg" data-k="${k}">${arr.map(([v,t])=>`<button data-v="${v}">${t}</button>`).join('')}</div>`;
  p.innerHTML=`<div class="of-sh"><button class="of-bk" id="sb">${IC.back}</button><b>线下设置</b><span style="width:34px"></span></div>
 <div class="of-sb">
-<div class="of-cd"><h4>回复字数</h4><div class="of-rw"><input type="range" id="w" min="50" max="1500" step="50"><span class="of-vl" id="wv"></span></div></div>
+<div class="of-cd"><h4>回复字数</h4><div class="of-rw"><input type="range" id="w" min="50" max="1500" step="50"><span class="of-vl" id="wv"></span><input type="number" class="of-wn" id="wn" min="1" inputmode="numeric" placeholder="自定义"></div></div>
+<div class="of-cd"><div class="of-rw"><h4 style="margin:0;flex:1">保存线下</h4><label class="sw"><input type="checkbox" id="kp"><i></i></label></div></div>
 <div class="of-cd"><h4>文风</h4><textarea id="sty" rows="2" placeholder="例如：细腻克制，带一点电影感"></textarea><div class="of-ch">${PRE.map(x=>`<button data-p="${x}">${x}</button>`).join('')}</div></div>
 <div class="of-cd"><h4>人称</h4><div class="of-rw"><span>对方</span>${seg('pa',[[1,'第一人称'],[2,'第二人称'],[3,'第三人称']])}</div><div class="of-rw"><span>我方</span>${seg('pb',[[1,'第一人称'],[2,'第二人称'],[3,'第三人称']])}</div></div>
 <div class="of-cd"><h4>字体</h4>${seg('fm',[['global','跟随全局'],['own','单独设置']])}<div class="of-fo" id="fo"><div class="of-fr"><input type="text" id="fu" placeholder="字体链接"><button id="fa">应用</button></div><small id="fnm"></small></div></div>
@@ -9914,8 +9916,10 @@ const settings=onChange=>{
 </div>`;
  document.body.append(p);
  const q=s=>p.querySelector(s),upd=()=>{save();onChange()};
- q('#w').value=o.words;q('#wv').textContent='约 '+o.words+' 字';
- q('#w').oninput=e=>{o.words=+e.target.value;q('#wv').textContent='约 '+o.words+' 字';upd()};
+ const wsh=()=>{q('#w').value=Math.min(o.words,1500);q('#wv').textContent='约 '+o.words+' 字';q('#wn').value=o.words};wsh();
+ q('#w').oninput=e=>{o.words=+e.target.value;wsh();upd()};
+ q('#wn').oninput=e=>{const n=Math.floor(+e.target.value);if(!(n>=1))return;o.words=n;q('#w').value=Math.min(n,1500);q('#wv').textContent='约 '+n+' 字';upd()};
+ q('#kp').checked=!!o.keep;q('#kp').onchange=e=>{o.keep=e.target.checked?1:0;upd()};
  q('#sty').value=o.style;q('#sty').oninput=e=>{o.style=e.target.value.trim();upd()};
  p.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{q('#sty').value=o.style=b.dataset.p;upd()});
  const paint=()=>{p.querySelectorAll('.of-sg').forEach(g=>g.querySelectorAll('button').forEach(b=>b.classList.toggle('on',String(o[g.dataset.k])===b.dataset.v)));q('#fo').classList.toggle('on',o.fm==='own');q('#fnm').textContent=o.fn?'当前字体：'+o.fn:''};
@@ -9991,6 +9995,7 @@ const open=(c,h)=>{
   closed=1;
   if(dirty&&!busy)sync();
   else if(dirty&&h&&h.refresh)h.refresh(c);
+  if(!cfg().keep){delete S.chats['off'+c.id];c.arch=(c.arch||[]).filter(x=>!x.off);save()}
   pg.remove();dyn.remove();document.querySelectorAll('.of-st').forEach(x=>x.remove())};
  L.onclick=e=>{
   const w=e.target.closest('.of-m');if(!w||busy)return;
@@ -10018,6 +10023,8 @@ const open=(c,h)=>{
  draw(1)};
 
 W.__offline=(r,c,h)=>open(c,h);
+addEventListener('pagehide',()=>{try{save()}catch(e){}});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){try{save()}catch(e){}}});
 })();
 </script>
 
@@ -10615,10 +10622,10 @@ let et=0;new MutationObserver(()=>{if(!et)et=requestAnimationFrame(()=>{et=0;enh
 
 /* ===== 更新弹窗：开屏动画结束后弹出，每个版本只弹一次 ===== */
 /* 同一天的更新累加在一起；换了新日期再清空重写 */
-const VER='2026-12-17b',U={
+const VER='2026-12-17c',U={
  date:'2026年12月17日',
  fix:['选图上传要点好几次才有反应','外国角色全部使用外语，翻译更准确'],
- add:['微信语音电话、视频电话：拨出等待接听、对方来电、小窗、挂断','聊天设置新增「对方主动打电话」和「视频通话画面」']};
+ add:['微信语音电话、视频电话：拨出等待接听、对方来电、小窗、挂断','聊天设置新增「对方主动打电话」和「视频通话画面」','线下回复字数可自定义任意字数','线下设置新增「保存线下」，退出再回来内容自动保留']};
 const showUpd=()=>{
  if(localStorage.getItem('upd_seen')===VER)return;
  const o=document.createElement('div');o.className='updp';
