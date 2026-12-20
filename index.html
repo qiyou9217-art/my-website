@@ -451,7 +451,12 @@ const fix=()=>{
  if(Array.isArray(S.diary)){S.diary.forEach(e=>S.dfeed.push({id:e.id||('d'+Math.random().toString(36).slice(2,8)),uid:'me',n:'',text:([e.mood,e.weather].filter(Boolean).join(' ')+((e.mood||e.weather)?'\n':''))+(e.text||''),imgs:e.img?[e.img]:[],ts:e.ts||Date.now(),priv:true,likes:0,views:0,liked:false,comments:[]}));delete S.diary}
  if(![...S.layout.grid,...S.layout.dock].includes('diary')){const i=S.layout.grid.findIndex(x=>!x);i<0?S.layout.grid.push('diary'):S.layout.grid[i]='diary'}
 };
-const save=()=>{try{localStorage.setItem('yy',JSON.stringify(S))}catch(e){alert('存储空间不足，请换小一点的图片')}};
+/* 保存：连续的保存合并成一次（减少卡顿），退出/切后台时立即写入 */
+let _svT=0,_qT=0;
+const saveNow=()=>{if(window.__noSave)return;if(_svT){clearTimeout(_svT);_svT=0}try{localStorage.setItem('yy',JSON.stringify(S))}catch(e){const n=Date.now();if(n-_qT>6000){_qT=n;try{toast('存储空间不足，部分内容没能保存')}catch(_){}}}};
+const save=()=>{if(_svT)return;_svT=setTimeout(saveNow,300)};
+window.__saveNow=saveNow;
+addEventListener('pagehide',saveNow);document.addEventListener('visibilitychange',()=>{if(document.hidden)saveNow()});
 const $=s=>document.querySelector(s);
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,5);
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -2339,12 +2344,12 @@ const addOne=(r,sel,done)=>{
  o.querySelector('#su').oninput=e=>{const v=e.target.value.trim();if(/^(https?:|data:image)/.test(v))set(v)};
  gsel(o)};
 const addBatch=(r,sel,done)=>{
- const o=modal(r,'批量添加表情包',`<textarea id="bt" rows="6" placeholder="每行一个：表情包名字 图片链接&#10;例如：开心 https://example.com/a.png"></textarea><button class="btn g" id="bf" style="margin:0 0 6px">导入文件（txt / csv）</button>${GSEL(sel)}`,o=>{
+ const o=modal(r,'批量添加表情包',`<textarea id="bt" rows="6" placeholder="每行一个：表情包名字 图片链接&#10;例如：开心 https://example.com/a.png"></textarea><button class="btn g" id="bf" style="margin:0 0 6px">导入文件（txt / csv / docx）</button>${GSEL(sel)}`,o=>{
   const rows=o.querySelector('#bt').value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean),its=rows.map(parseLine).filter(Boolean);
   if(!its.length){toast('没有识别到「名字 链接」格式的内容');return false}
   const gid=resolveG(o);its.forEach(x=>lib().items.push({id:uid(),name:x.name,src:x.src,gid}));save();
   toast(`已导入 ${its.length} 个${rows.length>its.length?`，${rows.length-its.length} 行无法识别`:''}`);done(gid)});
- o.querySelector('#bf').onclick=()=>{const i=document.createElement('input');i.type='file';i.accept='.txt,.csv,text/plain';i.onchange=async()=>{const f=i.files[0];if(f){const a=o.querySelector('#bt');a.value=(a.value?a.value+'\n':'')+await f.text()}};i.click()};
+ o.querySelector('#bf').onclick=()=>{const i=document.createElement('input');i.type='file';i.accept='.txt,.csv,.docx,text/plain';i.onchange=async()=>{const f=i.files[0];if(!f)return;try{const t=/\.docx$/i.test(f.name)?await docxToText(f):await f.text(),a=o.querySelector('#bt');a.value=(a.value?a.value+'\n':'')+t;toast('已读取')}catch(e){toast('读取失败：'+((e&&e.message)||e))}};i.click()};
  gsel(o)};
 
 /* ===== 接管聊天界面 ===== */
@@ -2748,7 +2753,7 @@ window.settings=function(r){
  const buildAll=async()=>{
   const ls={};for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);ls[k]=localStorage.getItem(k)}
   ls.yy=JSON.stringify(S);
-  return{__backup:2,app:'phone-chat',time:new Date().toISOString(),ls,idb:{fonts:await idbDump()}}};
+  return{__backup:2,app:'phone-chat',time:new Date().toISOString(),ls,idb:{fonts:await idbDump()},wimg:await(window.__wimg?window.__wimg.dump():{})}};
  const nowTag=()=>{const d=new Date();return d.getFullYear()+pad(d.getMonth()+1)+pad(d.getDate())+'-'+pad(d.getHours())+pad(d.getMinutes())};
  const nameBox=def=>`<input id="bkn" value="${esc(def)}" placeholder="文件名" style="width:100%;box-sizing:border-box;margin:8px 0 4px"><p class="tip" style="font-size:12px">可以修改文件名，保存为 .json 文件，保存后在手机「文件」App 的下载位置找到</p>`;
  const nameOf=o=>{const n=o.querySelector('#bkn').value.trim().replace(/[\\\/:*?"<>|]/g,'_').replace(/\.json$/i,'');if(!n){toast('请输入文件名');return null}return n};
@@ -2781,6 +2786,7 @@ window.settings=function(r){
     ks.forEach(k=>localStorage.setItem(k,j.ls[k]));
     S={...D,...JSON.parse(j.ls.yy||'{}')};fix();
     if(j.idb&&j.idb.fonts)await idbLoad(j.idb.fonts);
+     if(j.wimg&&window.__wimg)await window.__wimg.load(j.wimg);
     toast('导入成功，正在刷新…');setTimeout(()=>location.reload(),800);
    }catch(e){toast('导入失败：'+(e&&e.name==='QuotaExceededError'?'存储空间不足':e))}})()});
    return;
@@ -2797,7 +2803,7 @@ window.settings=function(r){
    i.onchange=async()=>{const f=i.files[0];if(!f)return;try{const j=JSON.parse(await f.text());o.remove();doImport(j)}catch(e){toast('文件无效')}};i.click()};
  };
  const wipe=()=>modal(r,'清空全部本地数据','<p class="tip" style="color:#ff3b30;font-weight:600">将清空聊天记录、世界书、美化、API 配置等全部本地数据，且无法恢复！建议先导出备份。</p>',async()=>{
-  localStorage.clear();
+  window.__noSave=1;localStorage.clear();
   try{if(indexedDB.databases){for(const x of await indexedDB.databases())indexedDB.deleteDatabase(x.name)}}catch(e){}
   location.reload()});
 
@@ -8807,13 +8813,25 @@ function mlApp3(r){
 <script>
 (()=>{
 const G=()=>{S.wgt=S.wgt||{};return S.wgt},W=(k,d)=>{const g=G();return g[k]===undefined?d:g[k]},setW=(k,v)=>{G()[k]=v;save()};
+/* 小组件图片单独存在 IndexedDB，不占 localStorage 的空间 */
+const WI={},WDB='yy_wimg';
+const wOpen=cb=>{try{const q=indexedDB.open(WDB,1);q.onupgradeneeded=()=>{if(!q.result.objectStoreNames.contains('k'))q.result.createObjectStore('k')};q.onsuccess=()=>cb(q.result);q.onerror=()=>cb(null)}catch(e){cb(null)}};
+const wPut=(k,v)=>new Promise(res=>wOpen(db=>{if(!db)return res(0);try{const tx=db.transaction('k','readwrite');tx.objectStore('k').put(v,k);tx.oncomplete=()=>{db.close();res(1)};tx.onerror=tx.onabort=()=>{db.close();res(0)}}catch(e){try{db.close()}catch(_){}res(0)}}));
+const wAll=()=>new Promise(res=>wOpen(db=>{if(!db)return res(null);const out={};try{const c=db.transaction('k','readonly').objectStore('k').openCursor();c.onsuccess=()=>{const x=c.result;if(x){out[x.key]=x.value;x.continue()}else{db.close();res(out)}};c.onerror=()=>{db.close();res(null)}}catch(e){try{db.close()}catch(_){}res(null)}}));
+const wLoad=o=>new Promise(res=>wOpen(db=>{if(!db)return res(0);try{const tx=db.transaction('k','readwrite'),st=tx.objectStore('k');st.clear();Object.keys(o||{}).forEach(k=>st.put(o[k],k));tx.oncomplete=()=>{db.close();res(1)};tx.onerror=tx.onabort=()=>{db.close();res(0)}}catch(e){try{db.close()}catch(_){}res(0)}}));
+window.__wimg={dump:async()=>Object.assign({},(await wAll())||{},WI),load:wLoad};
+const WG=k=>WI[k]!==undefined?WI[k]:(W(k,'')||'');
+const setImg=(k,u)=>{WI[k]=u;wPut(k,u).then(ok=>{const g=G();if(ok){if(g[k]!==undefined){delete g[k];save()}}else{g[k]=u;save()}})};
+wAll().then(o=>{if(!o)return;let ch=0;for(const k in o){if(WI[k]===undefined){WI[k]=o[k];ch=1}}
+ const g=G();for(const k in g){const v=g[k];if(typeof v==='string'&&v.startsWith('data:image')){if(WI[k]===undefined)WI[k]=v;ch=1;wPut(k,WI[k]).then(ok=>{if(ok&&g[k]!==undefined){delete g[k];save()}})}}
+ if(ch&&window.renderHome)try{window.renderHome()}catch(e){}});
 const ico={snow:'<path d="M12 2v20M4.2 7l15.6 10M4.2 17L19.8 7M9 4l3 2 3-2M9 20l3-2 3 2M3 9.5l3.3.8-.6 3.2M21 14.5l-3.3-.8.6-3.2"/>',moon:'<path d="M20 14.5A8.5 8.5 0 1 1 9.5 4 7 7 0 0 0 20 14.5z" fill="currentColor"/>',head:'<path d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="3" y="14" width="4" height="7" rx="1.5" fill="currentColor"/><rect x="17" y="14" width="4" height="7" rx="1.5" fill="currentColor"/>',heart:'<path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2 4 4 0 0 1 7 2c0 5.6-7 10-7 10z"/>',cmt:'<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.5A8 8 0 1 1 21 12z"/>',rep:'<path d="M17 2l4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4M21 13v2a3 3 0 0 1-3 3H3"/>',send:'<path d="M22 3L2 11l7 3 3 7zM9 14L22 3"/>',cam:'<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',phone:'<rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18h2"/>'};
 const svg=k=>`<svg viewBox="0 0 24 24">${ico[k]}</svg>`;
 /* 选图：压缩后存入（控制 localStorage 体积） */
-const pickImg=cb=>{const i=document.createElement('input');i.type='file';i.accept='image/*';i.onchange=()=>{const f=i.files[0];if(!f)return;toast('处理图片中…');const rd=new FileReader();rd.onload=()=>{const im=new Image();im.onload=()=>{const k=Math.min(1,520/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);c.getContext('2d').drawImage(im,0,0,c.width,c.height);cb(encA(c,.8))};im.src=rd.result};rd.readAsDataURL(f)};i.click()};
-const IM=(k,cls,st)=>{const u=W(k,'');return `<div class="wg-im ${cls||''}${u?'':' ph'}" data-im="${k}" style="${u?`background-image:url('${u}');`:''}${st||''}"></div>`};
+const pickImg=cb=>{const i=document.createElement('input');i.type='file';i.accept='image/*';i.onchange=()=>{const f=i.files[0];if(!f)return;toast('处理图片中…');const rd=new FileReader();rd.onload=()=>{const im=new Image();im.onload=()=>{const k=Math.min(1,520/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);c.getContext('2d').drawImage(im,0,0,c.width,c.height);cb(encA(c,.8))};im.onerror=()=>toast('图片读取失败');im.src=rd.result};rd.readAsDataURL(f)};i.click()};
+const IM=(k,cls,st)=>{const u=WG(k);return `<div class="wg-im ${cls||''}${u?'':' ph'}" data-im="${k}" style="${u?`background-image:url('${u}');`:''}${st||''}"></div>`};
 const TX=(k,d,tag,st)=>`<${tag||'span'} class="wg-tx" data-tx="${k}" data-d="${esc(d)}" ${st?`style="${st}"`:''}>${esc(W(k,d))}</${tag||'span'}>`;
-const bind=root=>{root.querySelectorAll('[data-im]:not([data-dg])').forEach(e=>e.onclick=()=>pickImg(u=>{setW(e.dataset.im,u);e.style.backgroundImage=`url('${u}')`;e.classList.remove('ph')}));
+const bind=root=>{root.querySelectorAll('[data-im]:not([data-dg])').forEach(e=>e.onclick=()=>pickImg(u=>{setImg(e.dataset.im,u);e.style.backgroundImage=`url('${u}')`;e.classList.remove('ph')}));
  root.querySelectorAll('[data-tx]').forEach(e=>e.onclick=()=>{const v=prompt('编辑文字',W(e.dataset.tx,e.dataset.d));if(v===null)return;const t=v.trim()||e.dataset.d;setW(e.dataset.tx,t);e.textContent=t})};
 const el=h=>{const d=document.createElement('div');d.innerHTML=h.trim();return d.firstChild};
 /* 使用天数：以最早的聊天记录为起点，没有就从今天算起，记下来 */
@@ -8827,7 +8845,7 @@ const w2=()=>{const e=el('<div class="wgt w2"></div>');let pos=W('w2q',null);
  pos.forEach((p,i)=>{const it=el(IM('w2'+i,'w2it'+([1,5].includes(i)?' wide':''),`left:${p[0]}%;top:${p[1]}%`));it.dataset.dg=i;e.append(it);
   it.onpointerdown=ev=>{const bx=e.getBoundingClientRect(),sx=ev.clientX,sy=ev.clientY,ox=pos[i][0],oy=pos[i][1];let mv=0;it.setPointerCapture(ev.pointerId);it.style.zIndex=9;
    it.onpointermove=m=>{const dx=m.clientX-sx,dy=m.clientY-sy;if(Math.abs(dx)+Math.abs(dy)>6)mv=1;if(!mv)return;pos[i]=[Math.max(0,Math.min(88,ox+dx/bx.width*100)),Math.max(0,Math.min(72,oy+dy/bx.height*100))];it.style.left=pos[i][0]+'%';it.style.top=pos[i][1]+'%'};
-   it.onpointerup=()=>{it.onpointermove=it.onpointerup=null;it.style.zIndex='';if(mv)setW('w2q',pos);else pickImg(u=>{setW('w2'+i,u);it.style.backgroundImage=`url('${u}')`;it.classList.remove('ph')})}}});
+   it.onpointerup=()=>{it.onpointermove=it.onpointerup=null;it.style.zIndex='';if(mv)setW('w2q',pos);else pickImg(u=>{setImg('w2'+i,u);it.style.backgroundImage=`url('${u}')`;it.classList.remove('ph')})}}});
  return e};
 const w3=()=>{const e=el(`<div class="wgt w3">${IM('w3a','w3i','left:5cqw;top:31.5cqw;width:20.3cqw;height:26.1cqw')}${IM('w3b','w3i','left:26.9cqw;top:19.4cqw;width:27.4cqw;height:38.1cqw')}${IM('w3c','w3i','left:56.3cqw;top:33.2cqw;width:18.8cqw;height:24.4cqw')}${IM('w3d','w3i','left:76.9cqw;top:44.6cqw;width:19.6cqw;height:12.9cqw')}${TX('w3t','Purple - black and demon - like blood roses bloom in my heart, greedy to suck up the soul, growing wildly','div','')}</div>`);e.querySelector('.wg-tx').classList.add('w3t');bind(e);return e};
 const w4=()=>{const d=new Date(),md=String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
@@ -9084,7 +9102,7 @@ const exp=async()=>{const json=JSON.stringify(S),f=new File([json],'celyra-backu
  try{if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:'Celyra 存档'});return}}catch(e){}
  try{const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download='celyra-backup.json';document.body.append(a);a.click();a.remove();toast('已导出到下载目录');return}catch(e){}
  try{await navigator.clipboard.writeText(json);toast('已复制到剪贴板，去粘贴保存')}catch(e){toast('导出失败')}};
-const imp=()=>{const i=document.createElement('input');i.type='file';i.accept='.json,application/json';i.onchange=()=>{const f=i.files[0];if(!f)return;f.text().then(t=>{try{const o=JSON.parse(t);if(!o||typeof o!=='object')throw 0;if(!confirm('导入会覆盖当前全部数据，确定吗？'))return;localStorage.setItem('yy',JSON.stringify(o));location.reload()}catch(e){toast('这个文件不对')}})};i.click()};
+const imp=()=>{const i=document.createElement('input');i.type='file';i.accept='.json,application/json';i.onchange=()=>{const f=i.files[0];if(!f)return;f.text().then(t=>{try{const o=JSON.parse(t);if(!o||typeof o!=='object')throw 0;if(!confirm('导入会覆盖当前全部数据，确定吗？'))return;window.__noSave=1;localStorage.setItem('yy',JSON.stringify(o));location.reload()}catch(e){toast('这个文件不对')}})};i.click()};
 
 /* ===== 横幅：每条消息各弹一次（排队），带好友头像 ===== */
 const BQ=[];let bshow=0;
@@ -9109,7 +9127,7 @@ const am0=window.appmgr;window.appmgr=function(r){am0.apply(this,arguments);try{
  body.insertAdjacentHTML('afterbegin',`<div class="appmgr-section-title">状态栏</div><div class="appmgr-card"><div class="bn-r" style="padding:12px 14px"><div><b>显示小手机的状态栏</b><br><small style="color:#8a8a8f">安装版手机自带时间和电量，建议关闭；状态栏被盖住或显示不全时再打开</small></div><div class="bn-sw${on?' on':''}" id="sbsw"></div></div></div>`);
  r.querySelector('#sbsw').onclick=e=>{S.sbar=e.target.classList.contains('on')?0:1;e.target.classList.toggle('on');save();sbApply()}}catch(e){}};
 
-const impClip=async()=>{try{const t=await navigator.clipboard.readText(),o=JSON.parse(t);if(!o||typeof o!=='object')throw 0;if(!confirm('导入会覆盖当前全部数据，确定吗？'))return;localStorage.setItem('yy',JSON.stringify(o));location.reload()}catch(e){toast('剪贴板里没有有效的存档')}};
+const impClip=async()=>{try{const t=await navigator.clipboard.readText(),o=JSON.parse(t);if(!o||typeof o!=='object')throw 0;if(!confirm('导入会覆盖当前全部数据，确定吗？'))return;window.__noSave=1;localStorage.setItem('yy',JSON.stringify(o));location.reload()}catch(e){toast('剪贴板里没有有效的存档')}};
 /* ===== 应用：消息提醒 ===== */
 N.bgn='消息提醒';P.bgn='M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0';
 const oa=openApp;openApp=function(id){if(id!=='bgn')return oa(id);const r=document.createElement('div');r.className='app';document.body.append(r);stack.push(r);document.body.classList.add('in');bgnApp(r)};
@@ -9848,13 +9866,14 @@ setInterval(tick,15000);setTimeout(tick,4000);
 .of-fo .of-fr{display:flex;gap:8px}
 .of-fo .of-fr button{flex:none;padding:0 16px;border-radius:12px;background:#111;color:#fff;font-size:14px}
 .of-fo small{display:block;margin-top:8px;font-size:12px;color:#8e8e93}
+.of-st .of-sv{display:block;width:100%;height:50px;border-radius:25px;background:#111;color:#fff;font-size:16px;font-weight:600;margin:6px 0 0}
 </style>
 
 <script>
 (()=>{
 const W=window;
 const DEFS={words:300,keep:1,style:'',pa:1,pb:2,css:'',fm:'global',fu:'',fn:'',fs:15};
-const cfg=()=>(S.off=Object.assign({},DEFS,S.off&&typeof S.off==='object'?S.off:{}));
+const cfg=()=>{const s=(S.off&&typeof S.off==='object')?S.off:(S.off={});for(const k in DEFS)if(s[k]===undefined)s[k]=DEFS[k];return s};
 const POV=['','第一人称','第二人称','第三人称'];
 const pr=(n,name)=>n===1?'“我”':n===2?'“你”':'“他/她”或名字「'+name+'」';
 const PRE=['细腻文艺','白描克制','轻松日常','电影镜头','暧昧拉扯'];
@@ -9913,6 +9932,7 @@ const settings=onChange=>{
 <div class="of-cd"><h4>字体</h4>${seg('fm',[['global','跟随全局'],['own','单独设置']])}<div class="of-fo" id="fo"><div class="of-fr"><input type="text" id="fu" placeholder="字体链接"><button id="fa">应用</button></div><small id="fnm"></small></div></div>
 <div class="of-cd"><h4>字体大小</h4><div class="of-rw"><input type="range" id="fs" min="12" max="22" step="1"><span class="of-vl" id="fsv"></span></div></div>
 <div class="of-cd"><h4>自定义美化</h4><textarea class="of-cs" id="css" rows="7" spellcheck="false" placeholder=".of-pg 页面&#10;.of-hd 顶栏&#10;.of-ti 标题&#10;.of-m 消息&#10;.of-m.of-u 我的消息&#10;.of-t 心声&#10;.of-s 台词&#10;.of-bar 输入栏"></textarea></div>
+<button class="of-sv" id="sv">保存设置</button>
 </div>`;
  document.body.append(p);
  const q=s=>p.querySelector(s),upd=()=>{save();onChange()};
@@ -9933,6 +9953,13 @@ const settings=onChange=>{
  q('#fs').value=o.fs;q('#fsv').textContent=o.fs+' px';
  q('#fs').oninput=e=>{o.fs=+e.target.value;q('#fsv').textContent=o.fs+' px';upd()};
  q('#css').value=o.css;q('#css').oninput=e=>{o.css=e.target.value;upd()};
+ q('#wn').onchange=()=>{if(!(Math.floor(+q('#wn').value)>=1))wsh()};
+ q('#sv').onclick=async()=>{
+  const n=Math.floor(+q('#wn').value);if(n>=1)o.words=n;
+  o.style=q('#sty').value.trim();o.css=q('#css').value;
+  const fu=q('#fu').value.trim();
+  if(fu!==o.fu){o.fu=fu;o.fn='';if(fu&&o.fm==='own')await loadFont(o,1)}
+  if(window.__saveNow)window.__saveNow();onChange();toast('已保存');p.remove()};
  q('#sb').onclick=()=>p.remove();
  paint()};
 
@@ -10448,7 +10475,7 @@ const bgAt=()=>{try{
   if(m){const p=m[1].split(',').map(x=>parseFloat(x));if(p.length<4||p[3]>=.85)return `rgb(${p[0]},${p[1]},${p[2]})`}
   e=e.parentElement}}catch(_){}return ''};
 let bt=0;const syncBg=()=>{bt=0;if(!body.classList.contains('in'))return;const c=bgAt();if(c)root.style.setProperty('--xbg',c)};
-const askBg=()=>{if(!bt)bt=setTimeout(syncBg,120)};
+const askBg=()=>{if(!bt)bt=setTimeout(syncBg,400)};
 addEventListener('resize',askBg);if(vv)vv.addEventListener('resize',askBg);
 
 /* ===== 键盘收起后，别让整页还停在「键盘模式」（iOS 偶尔收不回来，底部就会空一块） ===== */
@@ -10622,10 +10649,10 @@ let et=0;new MutationObserver(()=>{if(!et)et=requestAnimationFrame(()=>{et=0;enh
 
 /* ===== 更新弹窗：开屏动画结束后弹出，每个版本只弹一次 ===== */
 /* 同一天的更新累加在一起；换了新日期再清空重写 */
-const VER='2026-12-17c',U={
- date:'2026年12月17日',
- fix:['选图上传要点好几次才有反应','外国角色全部使用外语，翻译更准确'],
- add:['微信语音电话、视频电话：拨出等待接听、对方来电、小窗、挂断','聊天设置新增「对方主动打电话」和「视频通话画面」','线下回复字数可自定义任意字数','线下设置新增「保存线下」，退出再回来内容自动保留']};
+const VER='2026-12-20',U={
+ date:'2026年12月20日',
+ fix:['线下回复字数设置 3000 会变成 1，并新增「保存设置」按钮','小组件设置图片提示内存不足、图片被自动删掉','iOS 添加到主屏幕后底栏下方的空白','添加表情包（批量）新增 docx 格式','点击偶尔没反应、整体卡顿'],
+ add:[]};
 const showUpd=()=>{
  if(localStorage.getItem('upd_seen')===VER)return;
  const o=document.createElement('div');o.className='updp';
@@ -10680,10 +10707,18 @@ const root=document.documentElement,body=document.body;
 let lk=0;addEventListener('pointerdown',()=>{if(lk)return;lk=1;try{screen.orientation&&screen.orientation.lock&&screen.orientation.lock('portrait').catch(()=>{})}catch(e){}},{once:true,capture:true});
 
 /* ===== iOS 添加到主屏幕：用屏幕真实高度，底部不留空 ===== */
-const stand=!!navigator.standalone;
-const fit=()=>{if(!stand)return;const land=innerWidth>innerHeight,sh=land?Math.min(screen.width,screen.height):Math.max(screen.width,screen.height);
- const h=Math.max(innerHeight,Math.min(sh,innerHeight+120));root.style.setProperty('--fh',h+'px');root.classList.add('xfull')};
+const ios=/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+const mq=q=>{try{return matchMedia(q).matches}catch(e){return false}};
+const stand=!!navigator.standalone||mq('(display-mode: standalone)')||mq('(display-mode: fullscreen)');
+const probeH=css=>{try{const d=document.createElement('div');d.style.cssText='position:fixed;left:0;top:0;width:1px;visibility:hidden;pointer-events:none;'+css;body.append(d);const h=d.getBoundingClientRect().height;d.remove();return Math.round(h)||0}catch(e){return 0}};
+const fit=()=>{if(!stand||body.classList.contains('vvk'))return;const land=innerWidth>innerHeight,sh=land?Math.min(screen.width,screen.height):Math.max(screen.width,screen.height);
+ const h=ios?Math.min(sh,Math.max(innerHeight,probeH('bottom:0'),probeH('height:100lvh'),probeH('height:100vh'),Math.min(sh,innerHeight+130))):Math.max(innerHeight,Math.min(sh,innerHeight+120));
+ root.style.setProperty('--fh',h+'px');root.classList.add('xfull')};
 fit();addEventListener('resize',fit);addEventListener('orientationchange',()=>setTimeout(fit,200));
+addEventListener('pageshow',fit);document.addEventListener('visibilitychange',()=>{if(!document.hidden)setTimeout(fit,120)});[300,1200].forEach(t=>setTimeout(fit,t));
+/* 键盘状态残留（页面一直矮一截、底部露空白）时主动清掉 */
+setInterval(()=>{const a=document.activeElement;if(a&&a.matches&&a.matches('input,textarea,select,[contenteditable]'))return;
+ if(body.classList.contains('vvk')||body.classList.contains('kb')||body.classList.contains('xfb')){body.classList.remove('vvk','kb','xfb');scrollTo(0,0);fit()}},1500);
 
 /* ===== 壁纸：按屏幕大小铺满，不再被放大 ===== */
 const cache={};
